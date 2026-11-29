@@ -94,10 +94,38 @@ FOODISH = re.compile(r"(?i)\b(L|G|M|VL|VE|VEG|VS)\b|\(|kastike|keitto|pihvi|broi
                      r"curry|pata|uuni|paisti|vegaani|kasvis|soup|chicken|salmon|beef|pork|tofu|wok|nuudeli|noodle|jälki|dessert")
 
 
+WEEKNO = re.compile(r"\b(?:vko|vk|viikko|week|v)\.?\s*(\d{1,2})\b", re.I)
+DAYDATE = re.compile(r"\b(?:ma|ti|ke|to|pe|la|su|maanantai\w*|tiistai\w*|keskiviikko\w*|torstai\w*|perjantai\w*|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*)\.?,?\s*(\d{1,2})\.(\d{1,2})\.?", re.I)
+
+
+def wrong_week(low, dt):
+    """The page shows another week's menu (02 Data 29.11.: 31/84 rule-read lists were week 49 dishes on 23.–27.11.;
+    a weekend preview would show last Monday's food). Only weekday-dated lines and week numbers count – a bare
+    date like a Christmas party on 11.12. does not."""
+    iso = dt.isocalendar()[1]
+    weeks = {int(w) for w in WEEKNO.findall(low) if 1 <= int(w) <= 53 and (abs(int(w) - iso) <= 3 or abs(int(w) - iso) >= 50)}
+    if weeks and iso not in weeks:
+        return True
+    mon = dt - datetime.timedelta(days=dt.weekday())
+    dates = []
+    for d_, m_ in DAYDATE.findall(low):
+        try:
+            x = datetime.date(dt.year, int(m_), int(d_))
+        except ValueError:
+            continue
+        if abs((x - dt).days) > 180:  # year boundary (a December page read in January)
+            x = x.replace(year=dt.year + (1 if x < dt else -1))
+        if abs((x - dt).days) <= 21:
+            dates.append(x)
+    return bool(dates) and not any(mon <= x <= mon + datetime.timedelta(days=6) for x in dates)
+
+
 def day_block(text, day):
     dt = datetime.date.fromisoformat(day)
     wd = dt.weekday()
     low = text.lower()
+    if wrong_week(low, dt):
+        return None
     # weekly menu structure: at least 3 weekday names or dates of this week present
     week = [dt + datetime.timedelta(days=i - wd) for i in range(5)]
     hits = sum(1 for i, d in enumerate(week)

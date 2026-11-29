@@ -366,7 +366,7 @@
     }).filter(Boolean);
   }
   function promoHtml(tag, cls) {
-    if (anyFilter()) return "";  // searching or filtering: only what was asked for, no promos
+    if (anyFilter() || stale()) return "";  // searching or filtering: only what was asked for; weekends: promos are sold per weekday
     return promoVenues().map(function (x) {
       var v = x.v, m = M(v);
       return "<" + tag + ' class="promo ' + cls + '" data-promo="' + esc(x.p.id) + '"><a href="' + S.venue + esc(v.i) + '/" data-adclick="' + esc(x.p.id) + '">' +

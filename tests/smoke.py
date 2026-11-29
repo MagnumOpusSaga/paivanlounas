@@ -107,6 +107,15 @@ for n, vs in _g.items():
                 _dups.append((vs[i]["n"], vs[i]["a"], vs[j]["a"], round(d)))
 check(not _dups, f"no restaurant twice on the map ({len(_dups)}: {_dups[:3]})")
 
+# 1k. the rule reader never shows another week's menu (02 Data 29.11.: 31/84 rule-read lists were next week's dishes)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline"))
+import fetch_independent as _fi, datetime as _dtm
+_ww = [(_fi.wrong_week("viikko 48 ma 23.11. lohikeitto", _dtm.date(2026, 11, 30)), True),
+       (_fi.wrong_week("vk 49 maanantai 30.11. lohikeitto", _dtm.date(2026, 11, 30)), False),
+       (_fi.wrong_week("pikkujoulut 11.12. maanantai lohikeitto", _dtm.date(2026, 11, 30)), False),
+       (_fi.wrong_week("ma 28.12. ti 29.12. kalakeitto", _dtm.date(2027, 1, 4)), True)]
+check(all(a == b for a, b in _ww), f"rule reader rejects another week's menu ({_ww})")
+
 # 1h. a dish dated to another day is not shown as today's lunch (28.11.: "20.11 Jauhelihakeittoa" on 27.11)
 import re as _re
 _wk = json.load(open(os.path.join(DIST, "data", "week.json")))
@@ -307,6 +316,8 @@ with sync_playwright() as p:
     pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 60.1685, "longitude": 24.932}, permissions=["geolocation"])
     pg.route("**/api/promo/active", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_fake)))
+    # promos run on weekdays only: test on the list day itself (a weekend CI run would otherwise hide them)
+    pg.add_init_script("(()=>{const T=new Date('%sT11:30:00').getTime();const O=Date;class D extends O{constructor(...a){a.length?super(...a):super(T)} static now(){return T}};window.Date=D;})()" % _wk2["date"])
     pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(5000)
     _pr = pg.evaluate("[...document.querySelectorAll('#shRows .promo')].map(e=>e.innerText)")
     check(1 <= len(_pr) <= 2 and all(x.upper().startswith("MAINOS · ") for x in _pr), f"Nosto shown with 'Mainos · name', max 2 per area ({len(_pr)}: {[x[:30] for x in _pr]})")
