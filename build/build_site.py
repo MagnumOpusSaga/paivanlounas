@@ -466,6 +466,7 @@ def share_image(out, key, title, ds_, items, mp, url_path):
         return None
 
 
+PER_BRANCH_MENU = {"antell.fi"}  # chains whose front page shows one branch's menu (kriitikko 29.11.: Akavatalo's list under other Antells)
 DATED = re.compile(r"^\s*(?:(?:ma|ti|ke|to|pe|la|su)[a-zäö]*\.?\s*)?(\d{1,2})\.(\d{1,2})\.?(?=\s+[A-Za-zÅÄÖåäö])", re.I)  # "20.11 Jauhelihakeittoa", "Pe 20.11. Lohikeitto"
 AREAS_JS = """<script>(function(){
 var q=document.getElementById("aq"),nb=document.getElementById("anear"),none=document.getElementById("anone"),near=document.getElementById("anearby");
@@ -863,7 +864,10 @@ def main(L, out, day, preview):
             dom_names.setdefault(w_.netloc.lower().removeprefix("www."), set()).add(norm(v["name"]))
     for url_, lst in list(byurl.items()):
         u_ = urllib.parse.urlsplit(url_)
-        if u_.path in ("", "/") and not u_.query and len(dom_names.get(u_.netloc.lower().removeprefix("www."), ())) >= 3:
+        # only chains whose branches each have their own menu (Burgerjoint, Pancho Villa, Boneless serve the same lunch
+        # everywhere, so their front page is right for every branch)
+        if u_.path in ("", "/") and not u_.query and u_.netloc.lower().removeprefix("www.") in PER_BRANCH_MENU \
+                and len(dom_names.get(u_.netloc.lower().removeprefix("www."), ())) >= 2:
             for v, d_ in lst:
                 v["ms"].pop(d_, None); v["menu"] = v["ms"].get(show_day)
             print("chain front page is not a restaurant's list:", url_, len(lst), file=sys.stderr)
