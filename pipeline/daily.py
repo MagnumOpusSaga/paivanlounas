@@ -61,7 +61,9 @@ def main():
     if os.environ.get("QUICK") == "1" and len(sys.argv) <= 1:
         dt0 = datetime.date.fromisoformat(day)
         if dt0.weekday() >= 5:
-            day = (dt0 - datetime.timedelta(days=dt0.weekday() - 4)).isoformat()
+            mon = (dt0 + datetime.timedelta(days=7 - dt0.weekday())).isoformat()
+            fri = (dt0 - datetime.timedelta(days=dt0.weekday() - 4)).isoformat()
+            day = mon if os.path.exists(f"{ROOT}/data/menus_chains_{mon}.json") else fri  # Monday preview once fetched (Branu 29.11.)
             print("weekend push: rebuilding the site of", day, flush=True)
     # code push: rebuild from the lists the last scheduled run fetched (restored from the Actions cache) – minutes instead of ~20
     if os.environ.get("QUICK") == "1" and os.path.exists(f"{ROOT}/data/menus_chains_{day}.json"):

@@ -96,7 +96,10 @@
   if (t === sd) return;
   var fi = d.lang !== "en", w = n.getDay(), wk = w === 0 || w === 6, x = new Date(sd + "T12:00:00");
   var G = fi ? ["sunnuntailta", "maanantailta", "tiistailta", "keskiviikolta", "torstailta", "perjantailta", "lauantailta"] : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  var from = t > sd ? (fi ? " Tämän sivun listat ovat " : " The menus on this page are from ") + G[x.getDay()] + " " + x.getDate() + "." + (x.getMonth() + 1) + "." : "";
+  var G2 = fi ? ["sunnuntain", "maanantain", "tiistain", "keskiviikon", "torstain", "perjantain", "lauantain"] : G;
+  var from = t > sd ? (fi ? " Tämän sivun listat ovat " : " The menus on this page are from ") + G[x.getDay()] + " " + x.getDate() + "." + (x.getMonth() + 1) + "."
+           : (fi ? " Tällä sivulla ovat " + G2[x.getDay()] + " " + x.getDate() + "." + (x.getMonth() + 1) + ". etukäteen julkaistut listat."
+                 : " This page shows the " + G2[x.getDay()] + " " + x.getDate() + "." + (x.getMonth() + 1) + ". menus published in advance.");
   var h = wk ? (fi ? "Viikonloppu – arkilounaat jatkuvat maanantaina." : "Weekend – weekday lunches resume on Monday.")
              : (fi ? "Päivän listat päivittyvät aamulla." : "Today's menus are updated in the morning.");
   function put() {

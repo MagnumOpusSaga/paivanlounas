@@ -282,14 +282,14 @@ with sync_playwright() as p:
     _last = _dt.date.fromisoformat(_wkd["days"][-1])
     _sat = _last + _dt.timedelta(days=(5 - _last.weekday()) % 7 or 7)
     _fake_now = "(()=>{const T=new Date('%sT12:30:00').getTime();const O=Date;class D extends O{constructor(...a){a.length?super(...a):super(T)} static now(){return T}};window.Date=D;})()"
-    for _when, _want in ((_sat, "maanantaina"), (_dt.date.fromisoformat(_wkd["date"]), None)):
+    for _when, _want in ((_sat, "maanantaina"), (_dt.date.fromisoformat(_wkd["days"][0]) - _dt.timedelta(days=1), "ennakkolistat"), (_dt.date.fromisoformat(_wkd["date"]), None)):
         pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                         geolocation={"latitude": 60.1699, "longitude": 24.9384}, permissions=["geolocation"])
         pg.add_init_script(_fake_now % _when.isoformat())
         pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(4000)
         _w = pg.evaluate("({t:document.getElementById('shTitle').textContent,n:(document.querySelector('#shRows .stn')||{}).textContent||'',t3:document.getElementById('top3s').hidden,sh:Math.round(document.getElementById('sheet').getBoundingClientRect().top)})")
         if _want:
-            check(_want in _w["t"] and _w["n"] and _w["t3"], f"weekend {_when}: sheet says weekday lunches resume Monday ({_w['t']!r} / {_w['n']!r}, top3 hidden {_w['t3']})")
+            check(("maanantaina" in _w["t"]) and _w["n"] and _w["t3"] and (_want in _w["t"] + _w["n"]), f"weekend {_when}: sheet says weekday lunches resume Monday ({_w['t']!r} / {_w['n']!r}, top3 hidden {_w['t3']})")
             check(_w["sh"] >= 844 * 0.45, f"weekend notice does not push the sheet over the map (sheet top {_w['sh']})")
             pg.screenshot(path="smoke-weekend.png")
             _ap = next((u for u in ("/lounas/kamppi/", "/lounas/kallio/") if os.path.exists(os.path.join(DIST, u.strip("/"), "index.html"))), None)

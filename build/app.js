@@ -8,14 +8,14 @@
           like: "Söin täällä – hyvä lounas", liked: "Kiitos! Merkitty suositukseksi", pop: " suosittelee", none: "Ei osumia tällä valinnalla. Kokeile toista suodatinta tai siirrä karttaa.", ad: "Mainos", shN: " lounasta lähellä", shNme: " lounasta lähelläsi", route2: "Reitti", open2: "Lista ja tiedot", venue: "/ravintola/", noloc: "Sijaintia ei saatu.", close: "Sulje", walk: " min kävely", until: "auki ", untilEnd: " asti", closes: "sulkeutuu ", closesEnd: " min päästä", ended: "lounas päättynyt", opens: "lounas ", t3me: "Kolme hyvää lähelläsi",
           t3map: "Kolme hyvää tällä alueella", route: "Reitti", loc: "Näytä sijaintini", fav: "Lisää suosikiksi", unfav: "Poista suosikeista", near: "lähintä näkyvissä", nofav: "Ei vielä suosikkeja – lisää niitä tähdestä ravintolan nimen vierestä.",
           stuTag: "Opiskelijaravintola", areasH: "Valitse alue", areasMine: "oma alue", nolistDot: "Ei päivän listaa – katso tiedot", wd: ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"], pp: "https://parkpenny.com/",
-          stWk: "Arkilounaat jatkuvat maanantaina", stDay: "Päivän listat päivittyvät aamulla", stPre: "Viikonloppu · ", stFrom: "alla {d} listat", stFrom0: "Alla {d} listat",
+          stWk: "Arkilounaat jatkuvat maanantaina", stDay: "Päivän listat päivittyvät aamulla", stPre: "Viikonloppu · ", stFrom: "alla {d} listat", stFrom0: "Alla {d} listat", stAhead: "alla {d} ennakkolistat – loput päivittyvät maanantaiaamuna",
           gen: ["sunnuntain", "maanantain", "tiistain", "keskiviikon", "torstain", "perjantain", "lauantain"] },
     en: { n: " restaurants", menu: " – with menu", nomenu: "No menu for this day.", site: "Restaurant website", src: "Source", orig: "original",
           wrong: "Wrong info?", wrongOk: "Thanks for letting us know!", onmap: "On map", more: "Show more", empty: "No matches for this day.", clear: "Clear filters", otherDays: "Matches on other days:", park: "Parking nearby",
           like: "I ate here – good lunch", liked: "Thanks! Counted as a recommendation", pop: " recommend", none: "Nothing with this choice. Try another filter or move the map.", ad: "Advertisement", shN: " lunches nearby", shNme: " lunches near you", route2: "Directions", open2: "Menu and details", venue: "/en/restaurant/", noloc: "Could not get your location.", close: "Close", walk: " min walk", until: "open until ", untilEnd: "", closes: "closes in ", closesEnd: " min", ended: "lunch over", opens: "lunch ", t3me: "Three good picks near you",
           t3map: "Three good picks in this area", route: "Directions", loc: "Show my location", fav: "Add to favourites", unfav: "Remove from favourites", near: "nearest shown", nofav: "No favourites yet – add them with the star next to a restaurant name.",
           stuTag: "Student restaurant", areasH: "Pick an area", areasMine: "your area", nolistDot: "No menu today – see details", wd: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], pp: "https://parkpenny.com/en/",
-          stWk: "Weekday lunches resume on Monday", stDay: "Today's menus are updated in the morning", stPre: "Weekend · ", stFrom: "showing {d} menus", stFrom0: "Showing {d} menus",
+          stWk: "Weekday lunches resume on Monday", stDay: "Today's menus are updated in the morning", stPre: "Weekend · ", stFrom: "showing {d} menus", stFrom0: "Showing {d} menus", stAhead: "{d} menus published in advance – the rest arrive Monday morning",
           gen: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] }
   }[LG];
   var favs = {}; try { (JSON.parse(localStorage.getItem("pl_fav") || "[]")).forEach(function (k) { favs[k] = 1; }); } catch (e) {}
@@ -103,7 +103,8 @@
   function stale() {
     var t = today(); if (!state.day || state.days.indexOf(t) >= 0) return null;
     var w = new Date(t + "T12:00:00").getDay(), dd = new Date(state.day + "T12:00:00"), wk = w === 0 || w === 6;
-    var from = t > state.day ? S.gen[dd.getDay()] + " " + dd.getDate() + "." + (dd.getMonth() + 1) + "." : "";
+    var dlab = S.gen[dd.getDay()] + " " + dd.getDate() + "." + (dd.getMonth() + 1) + ".", from = t > state.day ? dlab : "";
+    if (t < state.day) return { wk: wk, title: wk ? S.stWk : S.stDay, note: (wk ? S.stPre : "") + S.stAhead.replace("{d}", dlab) };  // Monday preview on a weekend
     return { wk: wk, title: wk ? S.stWk : S.stDay, note: from ? (wk ? S.stPre + S.stFrom.replace("{d}", from) : S.stFrom0.replace("{d}", from)) : (wk ? S.stPre.replace(/ · $/, "") : "") };
   }
   function hours(v) { var m = M(v); var r = m && m.hours && m.hours.match(/(\d{1,2})[:.](\d{2})\s*[–-]\s*(\d{1,2})[:.](\d{2})/); return r ? [(+r[1]) * 60 + (+r[2]), (+r[3]) * 60 + (+r[4]), r[3] + "." + r[4]] : null; }
