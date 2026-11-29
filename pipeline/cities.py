@@ -54,11 +54,16 @@ def city_of_postal(pc):
     pc = (pc or "").strip()
     if len(pc) != 5 or not pc.isdigit():
         return None
+    if pc == "00095":  # special postal code of Espoo
+        return "espoo"
     if pc.startswith("00"):
         return "helsinki"
     if pc in ("02700", "02701", "02705"):
         return "kauniainen"
     if pc.startswith("02"):
+        # 02390–025xx and 02880 are Kirkkonummi and Siuntio (03 Laajennus 29.11., checked against Posti's postal code file)
+        if "02390" <= pc < "02600" or pc.startswith("0288"):
+            return None
         return "espoo"
     if pc.startswith("01") and "01200" <= pc < "01800":  # 012xx–017xx Vantaa (011xx Sipoo, 018xx+ Nurmijärvi…)
         return "vantaa"
