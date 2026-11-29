@@ -91,6 +91,22 @@ for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
         _h = open(_f).read() if os.path.exists(_f) else ""
         check(_in in _h and 'name="robots"' not in _h and f"/{_tp}-{_c}/" in _sm, f"topic page /{_tp}-{_c}/ exists, is indexable and in the sitemap")
 
+# 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
+import math as _m, collections as _col
+_wv = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]
+_nm = lambda n: _re.sub(r"[^a-z0-9åäö]+", "", n.lower())
+_cnt = _col.Counter(_nm(v["n"]) for v in _wv); _g = _col.defaultdict(list)
+for v in _wv:
+    _g[_nm(v["n"])].append(v)
+_dups = []
+for n, vs in _g.items():
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            d = _m.hypot(vs[i]["y"] - vs[j]["y"], (vs[i]["x"] - vs[j]["x"]) * _m.cos(_m.radians(vs[i]["y"]))) * 111320
+            if d <= (50 if _cnt[n] >= 3 else 250):
+                _dups.append((vs[i]["n"], vs[i]["a"], vs[j]["a"], round(d)))
+check(not _dups, f"no restaurant twice on the map ({len(_dups)}: {_dups[:3]})")
+
 # 1h. a dish dated to another day is not shown as today's lunch (28.11.: "20.11 Jauhelihakeittoa" on 27.11)
 import re as _re
 _wk = json.load(open(os.path.join(DIST, "data", "week.json")))

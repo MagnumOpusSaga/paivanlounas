@@ -753,8 +753,38 @@ def main(L, out, day, preview):
                 byns[k] = i
         else:
             byns.setdefault(k, i)
+    # same name a few steps apart, address written differently ("Kiviparintie 1" / "Kiviparintie 2", "Ratatie" / "Ratatie 11",
+    # Oiva vs OpenStreetMap vs a second city's registry) = one restaurant (Branu 29.11.: "eihän semmosia saa mitenkään tulla").
+    # Chains (a name seen 3+ times) really have branches 100 m apart (Espresso House, Burger King), so for them only ≤ 50 m.
+    from collections import Counter as _Ctr
+    ncount = _Ctr(norm(v["name"]) for i_, v in enumerate(venues) if i_ not in drop)
+    leg_slug = {id(v_): s_ for s_, v_ in legacy}
+
+    def keep_score(v):
+        return (bool(v["menu"]), f'/ravintola/{leg_slug.get(id(v))}/' in PREV_SITEMAP, bool(v.get("oiva")), bool(v.get("website")),
+                len(v["ms"]), len(v.get("street") or ""))
+    byname = {}
+    for i, v in enumerate(venues):
+        if i in drop:
+            continue
+        byname.setdefault(norm(v["name"]), []).append(i)
+    for n_, ids_ in byname.items():
+        if len(ids_) < 2 or not n_:
+            continue
+        lim = 50 if ncount[n_] >= 3 else 250
+        for a_ in ids_:
+            for b_ in ids_:
+                if a_ >= b_ or a_ in drop or b_ in drop:
+                    continue
+                va, vb = venues[a_], venues[b_]
+                cl = math.cos(math.radians(va["lat"]))
+                if math.hypot(va["lat"] - vb["lat"], (va["lon"] - vb["lon"]) * cl) * 111320 <= lim:
+                    keep, lose = (a_, b_) if keep_score(va) >= keep_score(vb) else (b_, a_)
+                    drop.add(lose); merged[id(venues[lose])] = venues[keep]
+                    if os.environ.get("LOUNAS_DEBUG_DUP"):
+                        print("DUP", round(math.hypot(va["lat"] - vb["lat"], (va["lon"] - vb["lon"]) * cl) * 111320), va["name"], "|", va.get("street"), va.get("id") or va.get("osm"), "|", vb.get("street"), vb.get("id") or vb.get("osm"), file=sys.stderr)
     if drop:
-        print("duplicates merged", len(drop), sorted(venues[i]["name"] for i in drop)[:30], file=sys.stderr)
+        print("duplicates merged", len(drop), sorted(venues[i]["name"] for i in drop)[:80], file=sys.stderr)
     venues = [v for i, v in enumerate(venues) if i not in drop]
     seen = {}
     for v in venues:
