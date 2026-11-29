@@ -89,7 +89,8 @@ for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
     for _tp in ("halvin-lounas", "kasvislounas", "buffet-lounas"):
         _f = os.path.join(DIST, f"{_tp}-{_c}", "index.html")
         _h = open(_f).read() if os.path.exists(_f) else ""
-        check(_in in _h and 'name="robots"' not in _h and f"/{_tp}-{_c}/" in _sm, f"topic page /{_tp}-{_c}/ exists, is indexable and in the sitemap")
+        _ix = 'name="robots"' not in _h
+        check(_in in _h and (_ix == (f"/{_tp}-{_c}/" in _sm)), f"topic page /{_tp}-{_c}/ exists and is in the sitemap exactly when indexable (gate: enough lunches)")
 
 # 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
 import math as _m, collections as _col

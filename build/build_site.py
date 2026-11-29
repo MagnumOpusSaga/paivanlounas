@@ -104,8 +104,15 @@ def is_veg(v):
     return any(("Veg" in i.get("diet", []) or "Kasvis" in i.get("diet", [])) for i in v["menu"]["items"]) or bool(re.search(r"kasvis|vegaan|vegan|vegetar", menu_text(v)))
 
 
+SIDE = re.compile(r"(?i)keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids")
+
+
 def lunch_price(m):
-    ps = [i["p"] for i in m["items"] if i.get("p") and 5 <= i["p"] <= 25]
+    """The price of a lunch, not of a side: soup, salad, baguette, starter or dessert only count when the menu has
+    nothing else priced (kriitikko 29.11.: 'halvin lounas' showed Blondie's soup 5,50 € while its lunches were 11,50 €)."""
+    items = [i for i in m["items"] if i.get("p") and 5 <= i["p"] <= 25]
+    main = [i for i in items if not SIDE.search((i.get("t") or "") + " " + " ".join(i.get("d") or [])[:80]) or re.search(r"(?i)buffet|noutopöytä|lounas", i.get("t") or "")]
+    ps = [i["p"] for i in (main or items)]
     return min(ps) if ps else None
 
 
@@ -236,7 +243,7 @@ T = {
            "list_for": "Lounaslista {d}", "week": "Tämän viikon listat", "nearby_h": "Lähellä tänään", "g_reviews": "Arviot Google Mapsissa", "like": "Söin täällä – hyvä lounas", "liked": "Kiitos! Merkitty suositukseksi", "pop_n": "kävijää suosittelee (30 pv)", "nearby_p": "Näillä lähimmillä ravintoloilla on tämän päivän lounaslista:", "nomenu": "Tämän päivän listaa ei ole saatavilla. Katso ravintolan omat sivut.",
            "src": "Lähde", "orig": "alkuperäinen lista", "oiva": "Oiva-arvosana", "oiva_rep": "Oiva-raportti", "website": "Ravintolan verkkosivu",
            "route": "Reittiohjeet", "park": "Halvin parkki lähellä (Parkpenny)", "oiva_txt": {"A": "Oivallinen", "B": "Hyvä", "C": "Korjattavaa", "D": "Huono"},
-           "wrong": "Väärä tieto?", "wrong_ok": "Kiitos ilmoituksesta!", "report_h": "Onko tämä sinun ravintolasi?", "report_p": "Kerro, missä lounaslistasi julkaistaan (oma sivu, Facebook-sivu tai pdf). Haemme sen jatkossa automaattisesti joka aamu – sinun ei tarvitse tehdä muuta.",
+           "wrong": "Väärä tieto?", "wrong_ok": "Kiitos ilmoituksesta!", "report_h": "Onko tämä sinun ravintolasi?", "report_p": "Kerro, missä lounaslistasi julkaistaan (oma sivu tai pdf). Haemme sen jatkossa automaattisesti joka aamu – sinun ei tarvitse tehdä muuta.",
            "report_url": "Lounaslistan osoite", "report_btn": "Lähetä", "report_ok": "Kiitos! Tarkistamme osoitteen seuraavassa päivityksessä.",
            "footer1": "Lounaslistat haetaan automaattisesti ravintoloiden ja ketjujen omista lähteistä joka arkiaamu. Tarkista erityisruokavaliot aina ravintolasta.",
            "footer2": "Elintarvikevalvonnan tulokset: Oiva / Ruokavirasto (oivahymy.fi). Osoitteet ja alueet: Helsingin kaupunki ja pääkaupunkiseudun kunnat (kartta.hel.fi), CC BY 4.0. Ravintolatiedot osin © OpenStreetMapin tekijät. Kartta: © OpenStreetMapin tekijät.",
@@ -262,7 +269,7 @@ T = {
            "list_for": "Lunch menu {d}", "week": "This week's menus", "nearby_h": "Nearby today", "g_reviews": "Reviews on Google Maps", "like": "I ate here – good lunch", "liked": "Thanks! Counted as a recommendation", "pop_n": "visitors recommend (30 days)", "nearby_p": "The closest restaurants with today's lunch menu:", "nomenu": "Today's menu is not available. See the restaurant's own website.",
            "src": "Source", "orig": "original menu", "oiva": "Oiva food-safety rating", "oiva_rep": "Oiva report", "website": "Restaurant website",
            "route": "Directions", "park": "Cheapest parking nearby (Parkpenny)", "oiva_txt": {"A": "Excellent", "B": "Good", "C": "To be corrected", "D": "Poor"},
-           "wrong": "Wrong info?", "wrong_ok": "Thanks for letting us know!", "report_h": "Is this your restaurant?", "report_p": "Tell us where your lunch menu is published (website, Facebook page or pdf). We will fetch it automatically every morning – nothing else is needed.",
+           "wrong": "Wrong info?", "wrong_ok": "Thanks for letting us know!", "report_h": "Is this your restaurant?", "report_p": "Tell us where your lunch menu is published (website or pdf). We will fetch it automatically every morning – nothing else is needed.",
            "report_url": "Lunch menu address", "report_btn": "Send", "report_ok": "Thank you! We will check the address in the next update.",
            "footer1": "Lunch menus are fetched automatically from restaurants' and chains' own sources every weekday morning. Menus are shown in the language the restaurant publishes them (mostly Finnish). Always check special diets with the restaurant.",
            "footer2": "Food-control results: Oiva / Finnish Food Authority (oivahymy.fi). Addresses and areas: City of Helsinki and the Helsinki region municipalities (kartta.hel.fi), CC BY 4.0. Restaurant data partly © OpenStreetMap contributors. Map: © OpenStreetMap contributors.",
@@ -783,9 +790,103 @@ def main(L, out, day, preview):
                     drop.add(lose); merged[id(venues[lose])] = venues[keep]
                     if os.environ.get("LOUNAS_DEBUG_DUP"):
                         print("DUP", round(math.hypot(va["lat"] - vb["lat"], (va["lon"] - vb["lon"]) * cl) * 111320), va["name"], "|", va.get("street"), va.get("id") or va.get("osm"), "|", vb.get("street"), vb.get("id") or vb.get("osm"), file=sys.stderr)
+    # name variants of one place a few steps apart (kriitikko 29.11.: Lounasravintola 57 / Amica Lounasravintola 57,
+    # Sodexo Kvarkki / Aalto Kvarkki, Kahvila Kivi ×2): the name without its chain brand, one inside the other, ≤ 80 m.
+    # A bare place name never counts (Fazer Café Kamppi and Lie Mi Kamppi are two restaurants).
+    BRANDS = ("fazerfoodco", "foodandco", "foodco", "amica", "sodexo", "fazer", "compass", "unicafe", "aalto", "juvenes", "semma", "antell")
+    LOC = {norm(x) for x in ("citycenter", "kaivopiha", "redi", "itis", "myyrmanni", "dixi", "tripla", "sello", "iso omena", "forum", "asematunneli",
+                             "ruoholahti", "hakaniemi", "itäkeskus", "keilaniemi", "lentoasema", "airport", "helsinki", "espoo", "vantaa", "kauniainen")}
+    for _d in ds:  # every area of every city (Helsinki's come from kaupunginosat.json)
+        if _d.get("name"):
+            LOC.add(norm(_d["name"]))
+    LOC |= {norm(x) for x in ("jumbo", "flamingo", "triplan", "kamppi", "lauttasaari", "munkkiniemi", "meilahti", "pasila", "kalasatama")}
+    for _f in glob.glob(f"{L}/data/areas_*.json"):
+        try:
+            for _ft in json.load(open(_f)).get("features", []):
+                _pp = _ft.get("properties", {})
+                for _k in ("nimi_fi", "nimi", "name"):
+                    if _pp.get(_k):
+                        LOC.add(norm(_pp[_k]))
+        except Exception:
+            pass
+
+    def core(n):
+        c = norm(n)
+        for _ in range(2):
+            for b_ in BRANDS:
+                if c.startswith(b_) and len(c) > len(b_):
+                    c = c[len(b_):]
+        return c
+    live_i = [i for i in range(len(venues)) if i not in drop]
+    cell = {}
+    for i in live_i:
+        cell.setdefault((round(venues[i]["lat"] * 200), round(venues[i]["lon"] * 100)), []).append(i)
+    for i in live_i:
+        if i in drop:
+            continue
+        va = venues[i]; ca = core(va["name"])
+        if len(ca) < 2:
+            continue
+        ky = (round(va["lat"] * 200), round(va["lon"] * 100))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for j in cell.get((ky[0] + dy, ky[1] + dx), []):
+                    if j <= i or j in drop or i in drop:
+                        continue
+                    vb = venues[j]; cb = core(vb["name"])
+                    short, long_ = sorted((ca, cb), key=len)
+                    if norm(va["name"]) == norm(vb["name"]) or short in LOC or not (short == long_ and len(short) >= 2 or len(short) >= 5 and short in long_):
+                        continue
+                    cl = math.cos(math.radians(va["lat"]))
+                    if math.hypot(va["lat"] - vb["lat"], (va["lon"] - vb["lon"]) * cl) * 111320 <= 80:
+                        keep, lose = (i, j) if keep_score(va) >= keep_score(vb) else (j, i)
+                        drop.add(lose); merged[id(venues[lose])] = venues[keep]
+                        if os.environ.get("LOUNAS_DEBUG_DUP"):
+                            print("DUPV", va["name"], "|", vb["name"], file=sys.stderr)
     if drop:
         print("duplicates merged", len(drop), sorted(venues[i]["name"] for i in drop)[:80], file=sys.stderr)
     venues = [v for i, v in enumerate(venues) if i not in drop]
+    # one restaurant's list shown under another restaurant (kriitikko 29.11.: two Antells showed Akavatalo's list, Pompier
+    # Espa and Albertinkatu the same page): when the same list page feeds places with different names > 500 m apart,
+    # only the places whose name appears in the page address (or the nearest to the best one) keep it
+    byurl = {}
+    for v in venues:
+        for d_, m in v["ms"].items():
+            if m and m.get("url") and m.get("src") == "ravintolan oma sivu":
+                byurl.setdefault(m["url"], []).append((v, d_))
+    # a chain's front page is nobody's own list (Katri Antell and Antell Niittyportti both point at antell.fi/, which
+    # shows one restaurant's menu): lists read from the bare front page of a domain that 3+ differently named places share
+    dom_names = {}
+    for v in venues:
+        w_ = urllib.parse.urlsplit(v.get("website") or "")
+        if w_.netloc:
+            dom_names.setdefault(w_.netloc.lower().removeprefix("www."), set()).add(norm(v["name"]))
+    for url_, lst in list(byurl.items()):
+        u_ = urllib.parse.urlsplit(url_)
+        if u_.path in ("", "/") and not u_.query and len(dom_names.get(u_.netloc.lower().removeprefix("www."), ())) >= 3:
+            for v, d_ in lst:
+                v["ms"].pop(d_, None); v["menu"] = v["ms"].get(show_day)
+            print("chain front page is not a restaurant's list:", url_, len(lst), file=sys.stderr)
+            del byurl[url_]
+    for url_, lst in byurl.items():
+        vs_ = list({id(v): v for v, _ in lst}.values())
+        if len(vs_) < 2 or len({norm(v["name"]) for v in vs_}) < 2:
+            continue
+        far = max(math.hypot(a["lat"] - b["lat"], (a["lon"] - b["lon"]) * 0.5) * 111320 for a in vs_ for b in vs_)
+        if far <= 500:
+            continue
+        ut = re.sub(r"[^a-zåäö0-9]", " ", url_.lower())
+        score = {id(v): sum(1 for w in words(v["name"]) if w in ut) for v in vs_}
+        best = max(vs_, key=lambda v: (score[id(v)], bool(v.get("website") and v["website"] in url_)))
+        for v, d_ in lst:
+            if v is best or (score[id(v)] and score[id(v)] == score[id(best)]):
+                continue
+            if math.hypot(v["lat"] - best["lat"], (v["lon"] - best["lon"]) * 0.5) * 111320 <= 500 and score[id(v)]:
+                continue
+            v["ms"].pop(d_, None)
+            print("list of another restaurant dropped:", v["name"], "<-", url_, file=sys.stderr)
+        for v in vs_:
+            v["menu"] = v["ms"].get(show_day)
     seen = {}
     for v in venues:
         s = slug(v["name"])
@@ -963,15 +1064,14 @@ def main(L, out, day, preview):
             nm = len(withm)
             mp = {}
             for v in withm:
-                ps = [i["p"] for i in v["menu"]["items"] if i.get("p") and 5 <= i["p"] <= 25]
-                mp[v["slug"]] = min(ps) if ps else None
+                mp[v["slug"]] = lunch_price(v["menu"])
             prices = [x for x in mp.values() if x]
             cheapest = t["cheapest"].format(p=fmt_price(min(prices))) if prices else ""
             def clean(d):
                 return clean_dish(d)
             def txt(v):
                 return " ".join(" ".join(i["d"]) + " " + (i.get("t") or "") for i in v["menu"]["items"]).lower()
-            cheap = sorted([v for v in withm if mp[v["slug"]] and mp[v["slug"]] < 13], key=lambda v: mp[v["slug"]])[:6]
+            cheap = sorted([v for v in withm if mp[v["slug"]] and mp[v["slug"]] < 13 and not v["menu"].get("stu")], key=lambda v: mp[v["slug"]])[:6]
             veg = [v for v in withm if any(("Veg" in i.get("diet", []) or "Kasvis" in i.get("diet", [])) for i in v["menu"]["items"]) or re.search(r"kasvis|vegaan|vegan|vegetar", txt(v))]
             nveg = len(veg)
             veg = sorted(veg, key=lambda v: (mp[v["slug"]] or 99))[:6]
@@ -1072,7 +1172,7 @@ def main(L, out, day, preview):
           allm_g = [v for v in venues if v["menu"] and v["city"] == tcity]
           mp_g = {v["slug"]: lunch_price(v["menu"]) for v in allm_g}
           topics = {
-              "cheap": sorted([v for v in allm_g if mp_g[v["slug"]] and mp_g[v["slug"]] < 13], key=lambda v: mp_g[v["slug"]])[:80],
+              "cheap": sorted([v for v in allm_g if mp_g[v["slug"]] and mp_g[v["slug"]] < 13 and not v["menu"].get("stu")], key=lambda v: mp_g[v["slug"]])[:80],  # student restaurants: own page
               "veg": sorted([v for v in allm_g if is_veg(v)], key=lambda v: (v["district"] or "", mp_g[v["slug"]] or 99))[:200],
               "buffet": sorted([v for v in allm_g if re.search(r"buffet|noutopöytä|seisova", menu_text(v))], key=lambda v: (v["district"] or "", v["name"]))[:200],
           }
@@ -1193,7 +1293,7 @@ def main(L, out, day, preview):
                 reds.append(f'{T[lg_]["venue"].format(s=old_s)} {T[lg_]["venue"].format(s=new_s)} 301')
     open(f"{out}/_redirects", "w").write("\n".join(reds) + "\n")
     print("redirects", len(reds), file=sys.stderr)
-    open(f"{out}/_headers", "w").write("/data/*\n  Cache-Control: public, max-age=600\n/jako/*\n  Cache-Control: public, max-age=1800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n")
+    open(f"{out}/_headers", "w").write("https://:project.pages.dev/*\n  X-Robots-Tag: noindex\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex\n/data/*\n  Cache-Control: public, max-age=600\n/jako/*\n  Cache-Control: public, max-age=1800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n")
     print("pages", len(urls), file=sys.stderr)
 
 
@@ -1223,7 +1323,7 @@ INFO = {
 <li><b>”Väärä tieto?” -ilmoitukset ja ravintoloiden listaosoitteet:</b> tallennamme ravintolan, päivän ja ilmoitetun osoitteen. IP-osoitetta ei tallenneta; siitä lasketaan päiväkohtainen tiiviste, jolla rajoitetaan toistuvia ilmoituksia.</li>
 <li><b>Nostojen ostot (ravintolat):</b> maksun käsittelee Stripe (Stripe Payments Europe). Stripe kerää ostajan nimen, sähköpostin, laskutusosoitteen ja maksutiedot omana rekisterinpitäjänään laskua ja kuittia varten. Me tallennamme ostetun noston tiedot (ravintola, alue, päivät, hinta) sekä ostajan yrityksen nimen kirjanpitoa varten; korttitietoja emme näe.</li>
 <li><b>Palvelin:</b> sivusto toimii Cloudflaren palveluissa, jotka käsittelevät teknisiä yhteystietoja (esim. IP-osoite) sivun toimittamiseksi ja tietoturvan vuoksi.</li>
-<li><b>Karttatiilet</b> ladataan OpenStreetMapin palvelimilta, jotka näkevät IP-osoitteesi.</li>
+<li><b>Karttapohja</b> ladataan OpenFreeMapin palvelimilta (aineisto OpenStreetMap), jotka näkevät IP-osoitteesi.</li>
 <li><b>Kävijätilastot:</b> Cloudflare Web Analytics laskee sivujen katselut ilman evästeitä eikä tunnista yksittäisiä kävijöitä.</li>
 <li><b>Oma käyttölaskuri:</b> sivusto laskee päiväkohtaisia summia siitä, millaisia sivuja avataan ja mitä painikkeita käytetään (esim. "reitti", "toinen päivä") sekä kuinka moni poistuu alle 15 sekunnissa. Tallennamme vain päivän, sivutyypin ja lukumäärän – emme IP-osoitetta, evästeitä emmekä mitään, mistä kävijän voisi tunnistaa.</li></ul>
 {ads}
@@ -1255,7 +1355,7 @@ INFO = {
 <li><b>“Wrong info?” reports and menu addresses sent by restaurants:</b> we store the restaurant, the day and the submitted address. IP addresses are not stored; a daily hash of it is used to limit repeated reports.</li>
 <li><b>Promotion purchases (restaurants):</b> payments are processed by Stripe (Stripe Payments Europe), which collects the buyer's name, email, billing address and payment details as an independent controller for the receipt and invoice. We store the purchased promotion (restaurant, area, days, price) and the buyer's company name for bookkeeping; we never see card details.</li>
 <li><b>Hosting:</b> the site runs on Cloudflare, which processes technical connection data (e.g. IP address) to deliver pages and for security.</li>
-<li><b>Map tiles</b> are loaded from OpenStreetMap's servers, which see your IP address.</li>
+<li><b>The base map</b> is loaded from OpenFreeMap servers (OpenStreetMap data), which see your IP address.</li>
 <li><b>Visitor statistics:</b> Cloudflare Web Analytics counts page views without cookies and does not identify individual visitors.</li>
 <li><b>Own usage counter:</b> the site keeps daily totals of which kinds of pages are opened, which buttons are used (e.g. "directions", "another day") and how many visitors leave within 15 seconds. We store only the day, the page type and the count – no IP address, no cookies, nothing that could identify a visitor.</li></ul>
 {ads}
@@ -1265,7 +1365,7 @@ INFO = {
 }
 
 
-INFO_DATE = "26.11.2026"  # when the about/privacy text last changed – update by hand when the text changes
+INFO_DATE = "29.11.2026"  # when the about/privacy text last changed – update by hand when the text changes
 
 
 def write_info_pages(out, preview, urls):

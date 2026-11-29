@@ -24,7 +24,10 @@ PRICE = re.compile(r"(\d{1,2}(?:[,.]\d{2})?)\s*€|€\s*(\d{1,2}(?:[,.]\d{2})?)
 
 
 def prices(s):
-    return sorted({float((a or b).replace(",", ".")) for a, b in PRICE.findall(s or "")})
+    ps = sorted({float((a or b).replace(",", ".")) for a, b in PRICE.findall(s or "")})
+    if not ps and s:  # a price field without € ("Opiskelija 2,95 / Muut 11,50" – kriitikko 29.11.: 20/230 Compass places had no price)
+        ps = sorted({float(x.replace(",", ".")) for x in re.findall(r"(?<![\d.,])(\d{1,2},\d{2})(?![\d.,])", s)})
+    return ps
 
 
 def compass(r, day):
