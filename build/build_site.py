@@ -214,6 +214,34 @@ def raflaamo_today(L):
 
 FOOD = re.compile(r"(?i)\(?\b(L|G|M|VL|VEG|VE|K)\b[,)]|kastike|keitto|pihvi|broiler|kana\b|kanaa|lohi|lohta|kala|riisi|peruna|pasta|salaatti|curry|pata|paisti|kasvis|soup|chicken|salmon|beef|pork|tofu|wok|nuudeli|noodle|lammas|naudan|härkä|vegaani|masala|tikka|pyöry|laatikko|risotto|leike|muhennos")
 FASTFOOD = re.compile(r"(?i)burger king|mcdonald|hesburger|subway|kotipizza|taco bell|kfc|domino")
+# Cleaned denominator for the city opening bar (T08, L-020: Branu 30.11. Q4 = A for new openings): every place except
+# fast food, cafés, bars and closed institution kitchens (care homes, daycare, schools, reception centres).
+# A place with a list this week always counts (it serves lunch whatever its registry type says).
+_NOT_LUNCH = {
+    "fast_food": re.compile(r"(?i)burger king|mcdonald|hesburger|subway|kotipizza|taco bell|kfc|domino|rolls\b|\bkebab|\bkebap"),
+    "cafe": re.compile(r"(?i)^(caf[eé]|kahvila|kahvio|kahvi(?:baari|puoti|paahtimo)?\b|coffee|espresso|leipomo|konditoria|jäätelö)|\b(caf[eé]|kahvila|kahvio|coffee|bakery|leipomo|konditoria|roastery|paahtimo)\b"),
+    "bar": re.compile(r"(?i)\b(bar|baari|pubi?|krouvi|kapakka|tavern|olut\w*|bierhaus|brewing|panimo|cocktail\w*|wine bar|viinibaari|karaoke|yökerho|night ?club)\b"),
+    "care": re.compile(r"(?i)koti\b|kodit?\b|kodin\b|hoiva|hoitokot|palvelutalo|palvelukeskus|asuntoryhm|asumis|päiväko|paivako|kindergarten|playschool|preschool|"
+                       r"ankkalampi|touhula|pilke|lastenkoti|vastaanotto|turvakoti|attendo|esperi|koulu\b|koulun\b|school\b|keittiö\b|toimintakeskus|nuorisokoti"),
+}
+_LUNCH_NAME = re.compile(r"(?i)lounas|henkilöstö|buffet|lunch|ravintola|restaurant|restaurang|bistro|kitchen|keittiö ja|ruokala|amica|sodexo|food ?& ?co|compass|unicafe|fazer|juvenes")
+
+
+def not_lunch_kind(v):
+    """Why a registry place is left out of the cleaned denominator ('' = it stays in). Bars/cafés named 'X Restaurant & Bar'
+    or 'Ravintola X' stay in; care-type names only drop when Oiva files the place as a canteen ('Ruokalat')."""
+    n, k = v.get("name") or "", v.get("kind") or ""
+    if k == "fast_food" or _NOT_LUNCH["fast_food"].search(n):
+        return "fast_food"
+    if k == "Ruokalat" and _NOT_LUNCH["care"].search(n) and not re.search(r"(?i)henkilöstö|lounas|amica|sodexo|food ?& ?co|compass|unicafe", n):
+        return "care"
+    if _LUNCH_NAME.search(n):
+        return ""
+    if k == "cafe" or _NOT_LUNCH["cafe"].search(n):
+        return "cafe"
+    if _NOT_LUNCH["bar"].search(n):
+        return "bar"
+    return ""
 CSS = open(os.path.join(os.path.dirname(__file__), "style.css")).read()
 import hashlib
 # cache-busting: each deploy points pages at /app.js?v=<content hash>, so phones never mix new HTML with an old cached script
@@ -1007,10 +1035,16 @@ def main(L, out, day, preview):
     CSTAT = {}
     for v in venues:
         c_ = CSTAT.setdefault(v["city"], {"name": CITIES[v["city"]]["name"], "places": 0, "lunch_places": 0, "lists_today": 0,
-                                          "lists_week": 0, "lunch_places_with_list": 0, "pages_if_open": 0, "open": v["city"] in INDEX_CITIES})
+                                          "lists_week": 0, "lunch_places_with_list": 0, "clean_places": 0, "clean_out": {}, "pages_if_open": 0,
+                                          "open": v["city"] in INDEX_CITIES})
         lp_, wk_ = lunch_place(v), any(m and m.get("items") for m in v["ms"].values())
         c_["places"] += 1; c_["lunch_places"] += lp_; c_["lists_week"] += wk_; c_["lists_today"] += bool(v["menu"])
         c_["lunch_places_with_list"] += lp_ and wk_
+        why_ = "" if wk_ else not_lunch_kind(v)  # T08: cleaned denominator (L-020)
+        if why_:
+            c_["clean_out"][why_] = c_["clean_out"].get(why_, 0) + 1
+        else:
+            c_["clean_places"] += 1
     by_d = {}
     for v in venues:
         if v["dslug"]:
@@ -1279,12 +1313,20 @@ def main(L, out, day, preview):
     n_sm = write_sitemap(out, L, datetime.date.today().isoformat())
     for c_ in CSTAT.values():
         c_["share_pct"] = round(100 * c_["lunch_places_with_list"] / c_["lunch_places"]) if c_["lunch_places"] else 0
-        c_["meets_bar"] = c_["share_pct"] >= 25
+        # T08 / L-020 (Branu 30.11. Q4 = A): the bar for NEW openings is lists this week / cleaned denominator; the old
+        # share (lunch places only – a place with a list counts as a lunch place, so it fed itself) stays alongside
+        c_["share_clean_pct"] = round(100 * c_["lists_week"] / c_["clean_places"], 1) if c_["clean_places"] else 0
+        c_["meets_bar_old"] = c_["share_pct"] >= 25
+        c_["meets_bar"] = c_["share_clean_pct"] >= 25
     os.makedirs(f"{out}/data", exist_ok=True)
-    json.dump({"date": show_day, "bar_pct": 25, "cities": CSTAT}, open(f"{out}/data/cities.json", "w"), ensure_ascii=False, indent=1)
+    json.dump({"date": show_day, "bar_pct": 25, "bar_basis": "share_clean_pct = lists_week / clean_places (L-020)",
+               "clean_rule": "all places except fast food, cafés, bars and institution kitchens (care homes, daycare, schools); a place with a list this week always counts",
+               "bar_applies_to": "new openings only; Helsinki and Espoo stay open either way (L-020)",
+               "cities": CSTAT}, open(f"{out}/data/cities.json", "w"), ensure_ascii=False, indent=1)
     for k_, c_ in CSTAT.items():
         print(f"city {k_}: places {c_['places']}, weekday-lunch {c_['lunch_places']}, with list this week {c_['lunch_places_with_list']} "
-              f"({c_['share_pct']} %), today {c_['lists_today']}, pages if open {c_['pages_if_open']}, open {c_['open']}", file=sys.stderr)
+              f"({c_['share_pct']} %), cleaned {c_['lists_week']}/{c_['clean_places']} = {c_['share_clean_pct']} % (out {c_['clean_out']}), "
+              f"today {c_['lists_today']}, pages if open {c_['pages_if_open']}, open {c_['open']}", file=sys.stderr)
     built = sum(1 for _, _, fs in os.walk(out) for f in fs if f == "index.html")
     print(f"index gate: {n_sm} of {built} pages indexable (sitemap), {built - n_sm} noindex", file=sys.stderr)
     # old restaurant addresses (before duplicate merging) keep working: 301 to the restaurant's page now
