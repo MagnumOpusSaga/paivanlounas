@@ -244,6 +244,10 @@ def read(r, days):
     out["_pdfs"] = pdfs[:2]
     out["_imgs"] = imgs[:3]
     out["_lunch_links"] = [u for u in lunch_links(final, b) if u.rstrip("/") != final.rstrip("/")]
+    # the address itself is a lunch page (a hand-checked hint such as Foodzone's /lunch) but its text loads with
+    # JavaScript: let the browser step open it
+    if not out["_pages"] and LUNCH_LINK.search(urllib.parse.urlparse(final).path):
+        out["_lunch_links"] = [final.rstrip("/")] + out["_lunch_links"][:2]
     if os.environ.get("LOUNAS_DEBUG_FILE"):
         out["_dbg"] = {"final": final, "ct": ct, "bytes": len(b), "head": to_text(b)[:400] if b else ""}
     return out
