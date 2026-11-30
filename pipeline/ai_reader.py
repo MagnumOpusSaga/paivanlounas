@@ -169,9 +169,12 @@ def main(inp, days, out):
         with lock:
             spent[0] += c
 
-    def neg_recent(key):
-        """Site found no lunch in the last 3 days of this week → don't pay to read it again yet."""
+    def neg_recent(key, h=None, rendered=False):
+        """Site found no lunch in the last 3 days of this week → don't pay to read it again yet.
+        A changed page (e.g. the lunch page now rendered in a browser, 30.11.) is read again at once."""
         x = cache.get(key)
+        if h and x and (x.get("h") or rendered) and x.get("h") != h:
+            return False
         return bool(x and x["d"] == week[0] and (today - datetime.date.fromisoformat(x["t"])).days < 3)
 
     def one(kv):
@@ -185,7 +188,7 @@ def main(inp, days, out):
         if text and h in cache:
             hits += 1
             res = cache[h]["r"]
-        elif text and neg_recent(neg):
+        elif text and neg_recent(neg, h, bool(v["pages"] and v["pages"][0].get("rendered"))):
             skipped["neg"] += 1
         elif text and can_spend():
             res, usage = call(text, v["name"], week)
@@ -235,7 +238,7 @@ def main(inp, days, out):
                 cache[last] = {"r": res, "d": week[0], "vv": vv}
                 cache.pop(neg, None)
             elif isinstance(res, dict) and res and not res.get("error"):
-                cache[neg] = {"d": week[0], "t": today.isoformat()}
+                cache[neg] = {"d": week[0], "t": today.isoformat(), "h": h}
         return k, v, res, usage
 
     with ThreadPoolExecutor(4) as ex:

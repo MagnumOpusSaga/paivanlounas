@@ -65,6 +65,23 @@ def links(base, b):
     return out
 
 
+LUNCH_LINK = re.compile(r"lounas|lunch|buffet|buffa", re.I)
+
+
+def lunch_links(base, b):
+    """Links whose address or text says lunch. Many small restaurants (Foodzone, Wix, ordering platforms) build that
+    page with JavaScript, so a plain fetch sees no menu; render_tabs.py opens these in a browser (Akhanda 30.11.)."""
+    s = b.decode("utf-8", "replace")
+    out = []
+    for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', s, re.I | re.S):
+        href, txt = m.group(1), re.sub(r"<[^>]+>", " ", m.group(2))
+        u = urllib.parse.urljoin(base, href)
+        if (LUNCH_LINK.search(href) or LUNCH_LINK.search(txt)) and u.startswith("http") and u.rstrip("/") not in out \
+                and not SOCIAL.search(u) and "lounaat.info" not in u and not u.lower().split("?")[0].endswith(".pdf"):
+            out.append(u.rstrip("/"))
+    return out[:3]
+
+
 IMG_WORDS = re.compile(r"lounas|lunch|ruokalista|menu|viikko|week|vko|ruoka", re.I)
 IMG_SKIP = re.compile(r"logo|icon|favicon|sprite|banner-?ad|avatar|flag|payment|wolt|foodora", re.I)
 
@@ -226,6 +243,7 @@ def read(r, days):
     pdfs += [u for u in links(final, b) if u.lower().split("?")[0].endswith(".pdf") and u not in pdfs]
     out["_pdfs"] = pdfs[:2]
     out["_imgs"] = imgs[:3]
+    out["_lunch_links"] = [u for u in lunch_links(final, b) if u.rstrip("/") != final.rstrip("/")]
     if os.environ.get("LOUNAS_DEBUG_FILE"):
         out["_dbg"] = {"final": final, "ct": ct, "bytes": len(b), "head": to_text(b)[:400] if b else ""}
     return out
@@ -246,8 +264,8 @@ def main(inp, days, out):
             info = x if "status" in x else {d: (x[d]["status"], x[d].get("err")) for d in days}
             print("debug", r["id"], info, "pages", [(p["url"], len(p["text"])) for p in x.get("_pages", [])], file=sys.stderr)
     today = datetime.date.today().isoformat()
-    pages = {r["id"]: {"name": r["name"], "website": r.get("website"), "pages": x["_pages"], "pdfs": x["_pdfs"], "imgs": x["_imgs"], "seen": today}
-             for r, x in res if "status" not in x and (x["_pages"] or x["_pdfs"] or x["_imgs"])}
+    pages = {r["id"]: {"name": r["name"], "website": r.get("website"), "pages": x["_pages"], "pdfs": x["_pdfs"], "imgs": x["_imgs"], "lunch_links": x.get("_lunch_links", []), "seen": today}
+             for r, x in res if "status" not in x and (x["_pages"] or x["_pdfs"] or x["_imgs"] or x.get("_lunch_links"))}
     # A site that fails this run (timeout, bot check, a different page for servers) keeps what was read from it earlier
     # this week. Before 27.11. one bad fetch dropped the list for the rest of the day (Ilo, Konala).
     wp = os.path.join(os.path.dirname(out), "web_pages.json")

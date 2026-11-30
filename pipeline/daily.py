@@ -138,6 +138,13 @@ def main():
     if run(f"{P}/fetch_independent.py", "data/web_todo.json", ",".join(week), "data/menus_independent_{day}.json", ok_fail=True):
         for d in week:
             json.dump({"date": d, "results": []}, open(f"{ROOT}/data/menus_independent_{d}.json", "w"))
+    # 3b. lunch pages built with JavaScript (Foodzone, Wix, tabs): open them in a browser so the reader sees the menu.
+    # Akhanda Pitäjänmäki (30.11.) had a full weekly buffet list that a plain fetch never saw.
+    try:
+        import playwright  # noqa: F401  (installed by the workflow; skipped quietly elsewhere)
+        run(f"{P}/render_tabs.py", "data/web_pages.json", ",".join(week), os.environ.get("LOUNAS_RENDER_MAX", "140"), ok_fail=True)
+    except ImportError:
+        print("render_tabs: playwright not installed, skipping", flush=True)
     # 4. AI reader for the saved lunch pages (skips itself without ANTHROPIC_API_KEY)
     run(f"{P}/ai_reader.py", "data/web_pages.json", ",".join(week), "data/menus_ai_{day}.json", ok_fail=True)
     # 4b. lunch facts (format, days, hours, price) for restaurants without a list (N46; skips itself without the key)

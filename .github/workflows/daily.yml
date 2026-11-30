@@ -97,6 +97,10 @@ jobs:
             raw/raf_hki_parsed.json
           key: lists-${{ github.run_id }}
           restore-keys: lists-
+      - name: Install browser (lunch pages built with JavaScript, smoke test)
+        run: |
+          pip install --quiet playwright
+          python -m playwright install --with-deps chromium > /dev/null
       - name: Fetch lunch lists and build site
         env:
           QUICK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
