@@ -45,7 +45,9 @@
     var k = kind(a); if (k) ev(k);
   }, true);
   // "Söin täällä – hyvä lounas": one per restaurant per day on this device; counted for "Suosituimmat"
-  var today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+  var today = (function () { // Finnish day, summer time included (T14)
+    try { var o = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Helsinki", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).forEach(function (p) { o[p.type] = p.value; }); return o.year + "-" + o.month + "-" + o.day; }
+    catch (e) { return new Date(Date.now() + 7200e3).toISOString().slice(0, 10); } })(); // old browser without Intl time zones: winter time
   function liked(v) { try { return localStorage.getItem("pl_like_" + v) === today; } catch (e) { return false; } }
   function markLiked(root) {
     (root || document).querySelectorAll("[data-like]").forEach(function (b) {

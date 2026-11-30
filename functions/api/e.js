@@ -1,3 +1,4 @@
+import { fiDay } from "../../lib/fitime.js";
 // POST /api/e — anonymous usage counters (no cookies, no IP, no user id stored).
 // Body: JSON array of [kind, key] pairs, max 20 per request. Only the daily count per (day, kind, key, lang, page, has_list) is kept.
 const KINDS = new Set(["view", "click", "quick_exit", "land", "ad", "zone", "adimp", "adclick"]);
@@ -10,7 +11,7 @@ export async function onRequestPost({ request, env }) {
   const lang = b.l === "en" ? "en" : "fi";
   const page = PAGES.has(b.p) ? b.p : "other";
   const has = b.h ? 1 : 0;
-  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // Finnish day (close enough, DST ignored)
+  const day = fiDay(); // Finnish day, summer time included (T14)
   const rows = b.e.slice(0, 20).filter((x) => Array.isArray(x) && KINDS.has(x[0]) && /^[a-z0-9_:-]{0,40}$/.test(String(x[1] || "")));
   if (!rows.length) return new Response(null, { status: 204 });
   const st = env.DB.prepare("INSERT INTO counters (day, kind, key, lang, page, has_list, n) VALUES (?, ?, ?, ?, ?, ?, 1) " +
