@@ -111,6 +111,22 @@ for _c in ("espoo", "vantaa", "kauniainen"):
         check('content="noindex' in open(_pth).read(), f"{_c}: city page is noindex until the city is opened")
         check(f"/lounas/{_c}/" not in open(os.path.join(DIST, "sitemap.xml")).read(), f"{_c}: city page not in the sitemap yet")
 
+# 1l. city opening bar uses the cleaned denominator (T08, L-020 / Branu 30.11. Q4 = A): the old share fed itself (a place
+# with a list counted as a lunch place, Vantaa showed 42 % and meets_bar true while the cleaned share was ~9-14 %)
+_cj = json.load(open(os.path.join(DIST, "data", "cities.json")))
+_cb = [k for k, c in _cj["cities"].items() if "share_clean_pct" not in c or c["clean_places"] < c["lists_week"]
+       or c["meets_bar"] != (c["share_clean_pct"] >= _cj["bar_pct"])]
+check(not _cb, f"cities.json: opening bar on the cleaned denominator, every listed place counted ({_cb})")
+try:
+    _nk = [(n, k, _bs.not_lunch_kind({"name": n, "kind": k})) for n, k, _ in (
+        ("Hesburger Kamppi", "Kahvilat ja ravintolat", 0), ("Café Lov", "cafe", 0), ("Pub 94", "Kahvilat ja ravintolat", 0),
+        ("Attendo Lassilan Vaski", "Ruokalat", 0), ("Touhula Jalokivi", "Ruokalat", 0), ("Kruna Restaurang & Bar", "restaurant", 0),
+        ("Amica Henkilöstöravintola", "Ruokalat", 0), ("Kahvila-Ravintola Lentävä Lautanen", "Kahvilat ja ravintolat", 0), ("Ravintola Akula", "Ruokalat", 0))]
+    _want = ["fast_food", "cafe", "bar", "care", "care", "", "", "", ""]
+    check([x[2] for x in _nk] == _want, f"cleaned denominator sorts places right ({[x for x, w in zip(_nk, _want) if x[2] != w]})")
+except NameError:
+    check(False, "build_site.py not importable for the cleaned-denominator check")
+
 # 1i. every open city has its cheapest / vegetarian / buffet pages, indexable and about that city only (Espoo 28.11.)
 _sm = open(os.path.join(DIST, "sitemap.xml")).read()
 for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
