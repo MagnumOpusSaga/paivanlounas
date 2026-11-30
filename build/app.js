@@ -311,7 +311,8 @@
     var list = state.pinList || [], z = map.getZoom(), b = map.getBounds().pad(0.25), placed = [];
     layer.clearLayers(); state.byId = {};
     list.slice(0, 900).sort(function (a, c) { return pinPrio(a) - pinPrio(c); }).forEach(function (v) {
-      var big = true;
+      // outside the (padded) view a place is a small dot: unchecked price pins there piled up under the list (30.11.); moveend redraws them
+      var big = false;
       if (M(v) && minPrice(v) && b.contains([v.y, v.x])) {
         var pt = map.latLngToContainerPoint([v.y, v.x]);
         big = !placed.some(function (q) { return Math.abs(q.x - pt.x) < 56 && Math.abs(q.y - pt.y) < 28; });

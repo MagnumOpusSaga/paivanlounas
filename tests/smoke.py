@@ -352,6 +352,10 @@ with sync_playwright() as p:
         if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>a.width*0.5&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>a.height*0.5)n++}
       return {pins:r.length,overlap:n}}""")
     check(ov["overlap"] == 0, f"desktop: price pins do not pile up ({ov['pins']} pins, {ov['overlap']} overlapping pairs)")
+    # 30.11.: price pins far outside the view were drawn without the pile-up check (Espoo under the list) and blocked Monday's publish
+    far = pg.evaluate("""()=>{const m=document.getElementById('map').getBoundingClientRect(),w=m.width*0.3,h=m.height*0.3;
+      return [...document.querySelectorAll('.pin')].map(p=>p.getBoundingClientRect()).filter(b=>b.width&&(b.right<m.left-w||b.left>m.right+w||b.bottom<m.top-h||b.top>m.bottom+h)).length}""")
+    check(far == 0, f"desktop: no price pins far outside the map view ({far})")
     st3 = pg.evaluate("[...document.querySelectorAll('#top3 a')].filter(a=>/unicafe/i.test(a.textContent)).length")
     # no location given: one row of areas to pick from (feedback 27.11.); picking one is remembered
     ar = pg.evaluate("(()=>{const e=document.getElementById('areas');return e&&!e.hidden?e.querySelectorAll('[data-area]').length:0})()")
