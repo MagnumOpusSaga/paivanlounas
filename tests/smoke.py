@@ -122,6 +122,16 @@ for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
         _ix = 'name="robots"' not in _h
         check(_in in _h and (_ix == (f"/{_tp}-{_c}/" in _sm)), f"topic page /{_tp}-{_c}/ exists and is in the sitemap exactly when indexable (gate: enough lunches)")
 
+# 1n. a "cheapest" claim always says it is the cheapest on the lists we found (T10, 07 E5.3 – KKV: an absolute "halvin lounas" claim
+# about a city is not something a list site can know); titles and headings name the topic and stay as they are
+_cl = []
+for _f in _glob.glob(f"{DIST}/*/index.html") + _glob.glob(f"{DIST}/lounas/**/index.html", recursive=True) + _glob.glob(f"{DIST}/en/*/index.html"):
+    _h = open(_f, encoding="utf-8").read()
+    _body = _re.sub(r"<(title|h1|h2|a)\b[^>]*>.*?</\1>", "", _h, flags=_re.S)
+    if _re.search(r"(?i)\bhalvin (lounas )?(tänään )?\d|\bcheapest (lunch )?(today )?\d", _re.sub(r"<[^>]+>", " ", _body)):
+        _cl.append(os.path.relpath(_f, DIST))
+check(not _cl, f"cheapest claims say 'löytämistämme listoista' / 'on the menus we found' ({len(_cl)}: {_cl[:3]})")
+
 # 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
 import math as _m, collections as _col
 _wv = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]

@@ -234,7 +234,7 @@ T = {
            "desc_home": "Päivän lounaslistat tänään ({d}): {n} ravintolan lista Helsingissä, Espoossa ja Vantaalla – hinnat, ruokavaliot ja Oiva-hymy kartalla.",
            "area_h1": "Lounas {a} tänään", "area_title": "Lounas {a} tänään – {n} lounaslistaa | Päivän lounas",
            "area_lead": "{d}: {n} ravintolan lounaslista alueella {a}. {c} Yhteensä {t} ravintolaa ja kahvilaa, Oiva-arvosanat mukana.",
-           "cheapest": "Halvin lounas tänään {p}.", "show_map": "Näytä kartalla", "areas_h1": "Lounas alueittain",
+           "cheapest": "Halvin löytämistämme listoista tänään {p}.", "show_map": "Näytä kartalla", "areas_h1": "Lounas alueittain",
            "areas_title": "Lounas alueittain – Helsinki, Espoo, Vantaa | Päivän lounas",
            "aq_ph": "Etsi aluetta, esim. Kallio tai Tapiola", "a_near": "Lähimmät", "a_near_h": "Lähellä sinua", "a_empty": "Alueet ilman listoja tänään ({n})",
            "a_lists_today": "{n} listaa tänään", "a_all": "Kaikki – {c}", "a_none": "Ei osumia.", "a_loc_err": "Sijaintia ei saatu.", "lists": "listaa", "places": "paikkaa",
@@ -260,7 +260,7 @@ T = {
            "desc_home": "Lunch menus today ({d}): {n} restaurants in Helsinki, Espoo and Vantaa with menus, prices, diets and food-safety ratings on a map.",
            "area_h1": "Lunch in {a} today", "area_title": "Lunch in {a} today – {n} lunch menus | Päivän lounas",
            "area_lead": "{d}: {n} restaurants in {a} with today's lunch menu. {c} {t} restaurants and cafés in total, with Oiva food-safety ratings.",
-           "cheapest": "Cheapest lunch today {p}.", "show_map": "Show on map", "areas_h1": "Lunch by area",
+           "cheapest": "Cheapest on the menus we found today {p}.", "show_map": "Show on map", "areas_h1": "Lunch by area",
            "areas_title": "Lunch by area – Helsinki, Espoo, Vantaa | Päivän lounas",
            "aq_ph": "Find an area, e.g. Kallio or Tapiola", "a_near": "Nearest", "a_near_h": "Near you", "a_empty": "Areas without menus today ({n})",
            "a_lists_today": "{n} menus today", "a_all": "All of {c}", "a_none": "No matches.", "a_loc_err": "Could not get your location.", "lists": "menus", "places": "places",
@@ -353,29 +353,29 @@ def ads_tag(path):
 TOPIC_T = {
     "fi": {"today": "tänään", "more": "Lisää lounaslistoja", "areas": "Suosituimmat alueet", "empty": "Tänään ei löytynyt listoja.",
            "cheap": {"path": "/halvin-lounas-helsinki/", "h1": "Halvin lounas Helsingissä", "title": "Halvin lounas Helsingissä tänään – alle 13 € | Päivän lounas",
-                     "desc": "Helsingin halvimmat lounaat tänään ({d}): {n} lounasta alle 13 eurolla hintoineen ja ruokalistoineen.",
-                     "lead": "{d}: <b>{n} lounasta alle 13 eurolla</b>, halvin {p}. Lista päivittyy joka arkiaamu.",
+                     "desc": "Halvimmat löytämämme lounaat Helsingissä tänään ({d}): {n} lounasta alle 13 eurolla hintoineen ja ruokalistoineen.",
+                     "lead": "{d}: <b>{n} lounasta alle 13 eurolla</b>, halvin löytämistämme listoista {p}. Lista päivittyy joka arkiaamu.",
                      "outro": "Hinta on ravintolan ilmoittama tavallinen lounashinta. Opiskelija- ja henkilökuntahinnat voivat olla edullisempia. Mitä lounas maksaa keskimäärin ja millä alueilla: <a href=\"/lounaan-hinta-helsinki/\">Lounaan hinta Helsingissä</a>."},
            "veg": {"path": "/kasvislounas-helsinki/", "h1": "Kasvislounas Helsingissä", "title": "Kasvislounas Helsingissä tänään – kasvis- ja vegaanilounaat | Päivän lounas",
                    "desc": "Kasvislounas Helsingissä tänään ({d}): {n} ravintolaa, joiden listalla on kasvis- tai vegaaniannos.",
-                   "lead": "{d}: <b>{n} ravintolaa</b>, joiden lounaslistalla on kasvis- tai vegaaniannos, alueittain. Halvin {p}.",
+                   "lead": "{d}: <b>{n} ravintolaa</b>, joiden lounaslistalla on kasvis- tai vegaaniannos, alueittain. Halvin löytämistämme listoista {p}.",
                    "outro": "Merkinnät (Veg, K, vegaani) tulevat ravintolan omalta listalta. Tarkista erityisruokavaliot aina ravintolasta."},
            "buffet": {"path": "/buffet-lounas-helsinki/", "h1": "Buffet-lounas Helsingissä", "title": "Buffet-lounas Helsingissä tänään – noutopöydät | Päivän lounas",
                       "desc": "Buffet-lounaat Helsingissä tänään ({d}): {n} noutopöytälounasta alueittain hintoineen.",
-                      "lead": "{d}: <b>{n} buffet- ja noutopöytälounasta</b> alueittain. Halvin {p}.",
+                      "lead": "{d}: <b>{n} buffet- ja noutopöytälounasta</b> alueittain. Halvin löytämistämme listoista {p}.",
                       "outro": "Hinnat ja sisältö ravintolan omalta listalta."}},
     "en": {"today": "today", "more": "More lunch lists", "areas": "Popular areas", "empty": "No menus found today.",
            "cheap": {"path": "/en/cheap-lunch-helsinki/", "h1": "Cheapest lunch in Helsinki", "title": "Cheapest lunch in Helsinki today – under 13 € | Päivän lounas",
-                     "desc": "The cheapest lunches in Helsinki today ({d}): {n} lunches under 13 euros with prices and menus.",
-                     "lead": "{d}: <b>{n} lunches under 13 euros</b>, cheapest {p}. Updated every weekday morning.",
+                     "desc": "The cheapest lunches on the Helsinki menus we found today ({d}): {n} lunches under 13 euros with prices and menus.",
+                     "lead": "{d}: <b>{n} lunches under 13 euros</b>, cheapest on the menus we found {p}. Updated every weekday morning.",
                      "outro": "The price is the restaurant's regular lunch price. Student and staff prices may be lower."},
            "veg": {"path": "/en/vegetarian-lunch-helsinki/", "h1": "Vegetarian lunch in Helsinki", "title": "Vegetarian lunch in Helsinki today – vegetarian and vegan | Päivän lounas",
                    "desc": "Vegetarian lunch in Helsinki today ({d}): {n} restaurants with a vegetarian or vegan dish.",
-                   "lead": "{d}: <b>{n} restaurants</b> with a vegetarian or vegan dish, by area. Cheapest {p}.",
+                   "lead": "{d}: <b>{n} restaurants</b> with a vegetarian or vegan dish, by area. Cheapest on the menus we found {p}.",
                    "outro": "Diet markings come from the restaurant's own menu. Always check special diets with the restaurant."},
            "buffet": {"path": "/en/buffet-lunch-helsinki/", "h1": "Buffet lunch in Helsinki", "title": "Buffet lunch in Helsinki today | Päivän lounas",
                       "desc": "Buffet lunches in Helsinki today ({d}): {n} all-you-can-eat lunches by area with prices.",
-                      "lead": "{d}: <b>{n} buffet lunches</b> by area. Cheapest {p}.",
+                      "lead": "{d}: <b>{n} buffet lunches</b> by area. Cheapest on the menus we found {p}.",
                       "outro": "Prices and contents from the restaurant's own menu."}},
 }
 
@@ -458,7 +458,7 @@ def share_image(out, key, title, ds_, items, mp, url_path):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import share_img
         os.makedirs(os.path.dirname(f"{out}/jako/{key}.png"), exist_ok=True)
-        share_img.make(f"{out}/jako/{key}.png", "Halvimmat lounaat tänään", title, ds_,
+        share_img.make(f"{out}/jako/{key}.png", "Halvimmat listoillamme tänään", title, ds_,
                        [(v["name"], clean_dish(v["menu"]["items"][0]["d"][0]), fmt_price(mp[v["slug"]])) for v in rows], "paivanlounas.fi" + url_path)
         return f"/jako/{key}.png"
     except Exception as e:  # never let a picture break the daily build
