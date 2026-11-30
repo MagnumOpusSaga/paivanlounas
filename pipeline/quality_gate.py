@@ -30,6 +30,10 @@ except Exception as e:
 # no alert and no history entry (Monday morning's own run is measured as usual)
 _today = (datetime.datetime.utcnow() + datetime.timedelta(hours=2)).date()
 preview = _today.weekday() >= 5 and day > _today.isoformat()
+# 30.11.: GitHub started Sunday's 18.07 preview run 6.5 h late (Mon 00.38) – it ran on the small preview budget and was measured as
+# Monday's real run (333 / 435 lists, history polluted). A run started by a weekend cron is always a preview, whenever it starts.
+if os.environ.get("LOUNAS_WEEKEND_RUN") == "1":
+    preview = True
 ok = preview or usual is None or n >= 0.8 * usual
 deploy = ok or live_day != day
 alert = "" if ok else f"Lounaslistoja {day}: {n}, tavallisesti {usual:.0f} (alle 80 %). Verkossa {'pidetään vanha' if not deploy else 'julkaistiin silti, koska verkossa oli ' + str(live_day)}."

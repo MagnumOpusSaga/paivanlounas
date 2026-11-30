@@ -34,6 +34,36 @@ if n_today < best * 0.6:
 print(f"info menus today {n_today}, best day this week {best}")
 venue = next((v["i"] for v in wk["venues"] if (v.get("ms") or {}).get(day)), None)
 
+# 1a. no link to a missing page (N59 30.11.: an old address 301'd to /ravintola/cafe-adjutant/, which was never built;
+# the map's grey dots and name search linked 12/15 sampled places without a page to a 404)
+import re as _re
+def _exists(u):
+    u = u.split("#")[0].split("?")[0]
+    if not u.startswith("/") or u.startswith("//") or u.startswith("/api/") or u.startswith("/cdn-cgi/"):
+        return True
+    p_ = os.path.join(DIST, u.lstrip("/"))
+    return os.path.isfile(p_) or os.path.isfile(os.path.join(p_, "index.html"))
+_bad = []
+if os.path.exists(f"{DIST}/_redirects"):
+    for ln in open(f"{DIST}/_redirects"):
+        pr_ = ln.split()
+        if len(pr_) >= 2 and not _exists(pr_[1]):
+            _bad.append("redirect " + " ".join(pr_[:2]))
+check(not _bad, f"every redirect target is a built page ({len(_bad)} broken {_bad[:3]})")
+_vp = {"fi": "/ravintola/", "en": "/en/restaurant/"}
+_bad = [v["i"] for v in wk["venues"] if not v.get("np") and not _exists(_vp["fi"] + v["i"] + "/")]
+check(not _bad, f"app links only restaurants that have a page ({len(_bad)} without a page and without np: {_bad[:3]})")
+_href = _re.compile(r'href="(/[^"]*)"')
+_bad, _seen = [], 0
+for _r, _ds, _fs in os.walk(DIST):
+    for _f in _fs:
+        if _f.endswith(".html"):
+            _seen += 1
+            for _u in set(_href.findall(open(os.path.join(_r, _f), encoding="utf-8").read())):
+                if not _exists(_u):
+                    _bad.append(f"{os.path.relpath(_r, DIST)} -> {_u}")
+check(not _bad, f"internal links on {_seen} pages all reach a built page ({len(_bad)} broken {_bad[:3]})")
+
 # 1b. dish-name cleaning must stay fast for every text (a backtracking regex froze the page for 18-48 s on 26.11.)
 import re as _re, subprocess, time as _time
 texts = [x for v in wk["venues"] for m in (v.get("ms") or {}).values() if m for i in m.get("items", []) for x in i.get("d", [])]
@@ -223,7 +253,7 @@ with sync_playwright() as p:
     if g["ct"] is not None:
         check(g["ct"] <= g["mt"] + 2 and g["cb"] >= g["mb"] - 2, f"basemap canvas covers the map (no empty band) {g['ct']:.0f}-{g['cb']:.0f} vs {g['mt']:.0f}-{g['mb']:.0f}")
     check(g["sheet"] == "flex" and g["rows"] >= 1 and ("lounas" in g["title"] or "lounaat" in g["title"]), f"phone sheet shows lists ({g['title']!r}, rows {g['rows']})")
-    # price pins are drawn only in and around the view since 30.11. (before, ~half were far off screen): 17 in central Helsinki on a 416-list Monday
+    # price pins are drawn only in and around the view since 30.11. (before, ~half were far off screen): 17 in central Helsinki on a 333-list Monday
     check(g["pins"] >= (8 if n_today >= 150 else 1), f"price pins on map: {g['pins']}")
     check(g["scroll"] <= g["vh"] + 2, f"phone page itself does not scroll (height {g['scroll']})")
     me = pg.evaluate("""()=>{const d=[...document.querySelectorAll('path.leaflet-interactive')].find(p=>p.getAttribute('fill')==='#2563eb');
