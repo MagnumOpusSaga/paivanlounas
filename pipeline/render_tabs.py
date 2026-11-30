@@ -2,7 +2,7 @@
 so the AI reader sees menus that a plain fetch cannot.
 Usage: render_tabs.py <web_pages.json> <comma-separated week dates> [max_sites]
 Updates web_pages.json in place: the rendered text is added as the first page of each site it helped."""
-import asyncio, datetime, json, re, sys
+import asyncio, datetime, json, os, re, sys
 
 WD_FI = ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai"]
 WD_SHORT = ["ma", "ti", "ke", "to", "pe"]
@@ -86,7 +86,6 @@ async def main_async(path, days, max_sites):
     sem = asyncio.Semaphore(8)
     helped = 0
     async with async_playwright() as p:
-        import os
         exe = os.environ.get("LOUNAS_CHROME")
         browser = await (p.chromium.launch(executable_path=exe) if exe else p.chromium.launch())
 
@@ -108,7 +107,41 @@ async def main_async(path, days, max_sites):
                     helped += 1
         await asyncio.gather(*(one(k, v) for k, v in todo))
         await browser.close()
+    # Rendered weekly menus with day headings are read by the rule reader (no AI tokens); the AI reader skips them.
+    # Others are trimmed to the lunch part so the AI reads ~half the text (Branu 30.11.: "ei saa olla token heavy").
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fetch_independent as fi
+    rule_ok = 0
+    by_day = {d: {} for d in week}
+    for k, v in pages.items():
+        if not (v.get("pages") and v["pages"][0].get("rendered")):
+            continue
+        t = v["pages"][0]["text"]
+        blocks = {d: fi.day_block(t, d) for d in week}
+        if sum(1 for b in blocks.values() if b) >= 3:
+            v["rule_ok"] = 1
+            rule_ok += 1
+            for d, b in blocks.items():
+                if b:
+                    by_day[d][k] = {"id": k, "name": v["name"], "website": v.get("website"), "status": "ok_daily",
+                                    "url": v["pages"][0]["url"], "text": b[:1500], "rendered": 1}
+        else:
+            m = LUNCH.search(t)
+            if m and m.start() > 300:
+                v["pages"][0]["text"] = t[m.start() - 300:][:6000]
+    for d, rows in by_day.items():
+        fp = os.path.join(os.path.dirname(path) or ".", f"menus_independent_{d}.json")
+        if not rows or not os.path.exists(fp):
+            continue
+        doc = json.load(open(fp))
+        out_ = []
+        for r in doc["results"]:
+            new_ = rows.pop(r["id"], None)
+            out_.append(new_ if new_ and r.get("status") != "ok_daily" else r)
+        doc["results"] = out_ + list(rows.values())
+        json.dump(doc, open(fp, "w"), ensure_ascii=False, indent=1)
     json.dump(pages, open(path, "w"), ensure_ascii=False)
+    print("rule reader read", rule_ok, "rendered menus without AI", file=sys.stderr)
     print("render helped", helped, "of", len(todo), file=sys.stderr)
 
 

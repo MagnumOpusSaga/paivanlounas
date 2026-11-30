@@ -131,7 +131,8 @@ def main(inp, days, out):
         print("ai_reader: no ANTHROPIC_API_KEY, skipping", file=sys.stderr)
         return
     pages = json.load(open(inp))
-    todo = list(pages.items())[:MAX_SITES]
+    # rendered weekly menus the rule reader already read (render_tabs.py) cost no AI tokens
+    todo = [kv for kv in pages.items() if not kv[1].get("rule_ok")][:MAX_SITES]
 
     cp = os.path.join(os.path.dirname(inp) or ".", "ai_cache.json")
     try:
