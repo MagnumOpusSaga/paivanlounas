@@ -142,7 +142,7 @@ def main():
     # Akhanda Pitäjänmäki (30.11.) had a full weekly buffet list that a plain fetch never saw.
     try:
         import playwright  # noqa: F401  (installed by the workflow; skipped quietly elsewhere)
-        run(f"{P}/render_tabs.py", "data/web_pages.json", ",".join(week), os.environ.get("LOUNAS_RENDER_MAX", "140"), ok_fail=True)
+        run(f"{P}/render_tabs.py", "data/web_pages.json", ",".join(week), os.environ.get("LOUNAS_RENDER_MAX", "400"), ok_fail=True)
     except ImportError:
         print("render_tabs: playwright not installed, skipping", flush=True)
     # 4. AI reader for the saved lunch pages (skips itself without ANTHROPIC_API_KEY)

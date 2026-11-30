@@ -83,7 +83,7 @@ async def main_async(path, days, max_sites):
     weekday = min(datetime.date.fromisoformat(today if today in week else week[0]).weekday(), 4)
     todo = [(k, v) for k, v in pages.items() if needs_render(v)][:max_sites]
     print("render candidates", len(todo), file=sys.stderr)
-    sem = asyncio.Semaphore(6)
+    sem = asyncio.Semaphore(8)
     helped = 0
     async with async_playwright() as p:
         import os
