@@ -90,6 +90,19 @@ try:
 except Exception as e:
     print("info clean_dish timing skipped:", e)
 
+# 1m. Finnish day with summer time (T14): counters, likes and Nosto used a fixed UTC+2 – from 28.3.2027 00.00–01.00 would be yesterday
+_fit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "fitime.js")
+_js = ("import('" + os.path.abspath(_fit) + "').then(m=>console.log(JSON.stringify(['2026-11-30T22:30:00Z','2027-03-28T21:30:00Z','2027-03-28T20:30:00Z']"
+       ".map(u=>[m.fiDay(new Date(u)),m.fiHour(new Date(u))]))))")
+try:
+    _o = subprocess.run(["node", "-e", _js], capture_output=True, text=True, timeout=30).stdout.strip()
+except Exception as e:
+    _o = str(e)
+check(_o == '[["2026-12-01",0],["2027-03-29",0],["2027-03-28",23]]', f"Finnish day/hour follow summer time ({_o})")
+_fixed = [f for f in ("build/m.js", "functions/api/e.js", "functions/api/like.js", "lib/promo.js", "pipeline/quality_gate.py", "pipeline/ai_reader.py")
+          if _re.search(r"2 \* 3600e3\)\.toISOString|timedelta\(hours=2\)", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", f)).read())]
+check(not _fixed, f"no fixed UTC+2 day left ({_fixed})")
+
 # 1c. N46 lunch facts box: only on pages without today's list, always with the source link (never an unsourced claim)
 import glob as _glob
 _boxes = _bad = 0

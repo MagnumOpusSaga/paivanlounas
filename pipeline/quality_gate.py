@@ -28,7 +28,8 @@ except Exception as e:
     print("live status unreadable:", e)
 # weekend preview (Branu 29.11.): on Sat/Sun the site shows Monday's lists published in advance – thin by nature, so no 80 % rule,
 # no alert and no history entry (Monday morning's own run is measured as usual)
-_today = (datetime.datetime.utcnow() + datetime.timedelta(hours=2)).date()
+from zoneinfo import ZoneInfo  # T14: Finnish day with summer time (fixed UTC+2 was an hour off from 28.3.2027)
+_today = datetime.datetime.now(ZoneInfo("Europe/Helsinki")).date()
 preview = _today.weekday() >= 5 and day > _today.isoformat()
 # 30.11.: GitHub started Sunday's 18.07 preview run 6.5 h late (Mon 00.38) – it ran on the small preview budget and was measured as
 # Monday's real run (333 / 435 lists, history polluted). A run started by a weekend cron is always a preview, whenever it starts.

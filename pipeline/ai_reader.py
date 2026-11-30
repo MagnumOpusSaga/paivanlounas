@@ -4,6 +4,7 @@ Needs ANTHROPIC_API_KEY. Without it, writes nothing and exits 0.
 Input: pages saved by fetch_independent.py (text already extracted from HTML)."""
 import json, os, re, sys, time, hashlib, base64, collections, urllib.request, urllib.error, datetime
 from concurrent.futures import ThreadPoolExecutor
+from zoneinfo import ZoneInfo
 
 MODEL = os.environ.get("LOUNAS_AI_MODEL", "claude-haiku-5-5")
 MAX_SITES = int(os.environ.get("LOUNAS_AI_MAX", "700"))
@@ -155,7 +156,7 @@ def main(inp, days, out):
     lock = threading.Lock()
     spent = [0.0]
     skipped = {"budget": 0, "neg": 0}
-    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2))).date()
+    today = datetime.datetime.now(ZoneInfo("Europe/Helsinki")).date()  # T14: summer time too
     budget = BUDGET * (3 if today.weekday() == 0 else 1)  # Monday: new week, everything is read once
 
     def can_spend():
