@@ -181,7 +181,7 @@
     var p = minPrice(v), dk = dist(v);
     var meta = [dk == null ? "" : (dk < 2.5 ? Math.max(1, Math.round(dk * 1000 / 80)) + S.walk : distTxt(dk)), esc(v.d || ""), timeTxt(v)].filter(Boolean).join(" · ");
     var fv = isFav(v.i);
-    return '<div class="row"><h3><button type="button" class="fav' + (fv ? " on" : "") + '" data-fav="' + esc(v.i) + '" aria-pressed="' + fv + '" title="' + (fv ? S.unfav : S.fav) + '" aria-label="' + (fv ? S.unfav : S.fav) + '">' + STAR + '</button><a href="' + S.venue + esc(v.i) + '/">' + esc(v.n) + "</a>" + (v.o === "A" ? '<span class="oiva">Oiva A</span>' : "") + (isStu(v) ? '<span class="stut">' + S.stuTag + "</span>" : "") + "</h3>" +
+    return '<div class="row"><h3><button type="button" class="fav' + (fv ? " on" : "") + '" data-fav="' + esc(v.i) + '" aria-pressed="' + fv + '" title="' + (fv ? S.unfav : S.fav) + '" aria-label="' + (fv ? S.unfav : S.fav) + '">' + STAR + '</button>' + (v.np ? '<span class="vn">' + esc(v.n) + "</span>" : '<a href="' + S.venue + esc(v.i) + '/">' + esc(v.n) + "</a>") + (v.o === "A" ? '<span class="oiva">Oiva A</span>' : "") + (isStu(v) ? '<span class="stut">' + S.stuTag + "</span>" : "") + "</h3>" +
       (p ? '<span class="from">' + fmt(p) + "</span>" : "") + "</div>" + '<p class="addr">' + (meta || esc(v.a || "")) + "</p>";
   }
   function nameRank(n, q) {  // 0: a word of the name starts with the search ("ilo" → "Lounasravintola Ilo"), 1: inside a word ("Piilo"), 2: no
@@ -330,8 +330,10 @@
       state.data.forEach(function (v) {
         if (k > 400 || M(v) || state.byId[v.i] || !b.contains([v.y, v.x])) return; k++;
         var d = L.circleMarker([v.y, v.x], { radius: 3.5, weight: 1, color: "#fff", fillColor: "#9b8e86", fillOpacity: 0.85 });
-        var html = '<div class="pop"><a href="' + S.venue + esc(v.i) + '/"><b>' + esc(v.n) + "</b></a><br><small>" + S.nolistDot + "</small></div>";
-        if (wide.matches) d.bindPopup(html, { maxWidth: 260 }); else d.on("click", function () { location.href = S.venue + v.i + "/"; });
+        // np = no restaurant page (no list source): name + route only, never a link to a 404 (30.11.)
+        var html = '<div class="pop">' + (v.np ? "<b>" + esc(v.n) + "</b>" : '<a href="' + S.venue + esc(v.i) + '/"><b>' + esc(v.n) + "</b></a>") + "<br><small>" + S.nolistDot + "</small>" +
+          (v.np ? '<br><a href="' + routeLink(v) + '" rel="nofollow noopener">' + S.route2 + "</a>" : "") + "</div>";
+        if (wide.matches || v.np) d.bindPopup(html, { maxWidth: 260 }); else d.on("click", function () { location.href = S.venue + v.i + "/"; });
         d.addTo(layer);
       });
     }
@@ -514,7 +516,7 @@
         '<p class="c3"><button type="button" class="fav' + (isFav(v.i) ? " on" : "") + '" data-fav="' + esc(v.i) + '" aria-label="' + (isFav(v.i) ? S.unfav : S.fav) + '">' + STAR + "</button>" + esc(v.n) + (isStu(v) ? ' <span class="stut">' + S.stuTag + "</span>" : "") + "</p>" +
         (more || !m ? '<p class="c4">' + esc(more || S.nomenu) + "</p>" : "") +
         '<p class="c6">' + (v.lk ? '<span class="popn">' + v.lk + S.pop + "</span>" : "") + '<button type="button" class="likebtn" data-like="' + esc(v.i) + '" data-done="' + S.liked + '">' + S.like + "</button></p>" +
-        '<div class="c5"><span class="cp">' + priceTxt(v) + '</span><span class="cb"><a class="btn ghost" href="' + S.venue + esc(v.i) + '/">' + S.open2 + '</a><a class="btn" href="' + routeLink(v) + '" rel="nofollow noopener">' + S.route2 + "</a></span></div></article>" +
+        '<div class="c5"><span class="cp">' + priceTxt(v) + '</span><span class="cb">' + (v.np ? "" : '<a class="btn ghost" href="' + S.venue + esc(v.i) + '/">' + S.open2 + "</a>") + '<a class="btn" href="' + routeLink(v) + '" rel="nofollow noopener">' + S.route2 + "</a></span></div></article>" +
         (k % 6 === 5 ? adHtml("card", "article") : "");
     }).join("");
     fillAds(cardsEl); if (window.plMarkLiked) window.plMarkLiked(cardsEl);

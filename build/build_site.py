@@ -939,9 +939,12 @@ def main(L, out, day, preview):
     st = f"{L}/data/ai_stats.json"
     if os.path.exists(st):
         shutil.copy(st, f"{out}/data/status.json")
+    def has_page(v):  # a restaurant page is built only for places with a list or a list source (one rule for pages, app links and redirects)
+        return bool(v["ms"] or v["sources"])
     app = [{"i": v["slug"], "n": v["name"], "a": v["street"], "y": round(v["lat"], 5), "x": round(v["lon"], 5),
             "o": (v["oiva"] or {}).get("grade"), "d": v["district"], "w": v.get("website"), "ms": v["ms"],
-            **({"lk": LIKES[v["slug"]]} if LIKES.get(v["slug"]) else {}), **({"c": v["city"]} if v["city"] != "helsinki" else {})} for v in venues]
+            **({"lk": LIKES[v["slug"]]} if LIKES.get(v["slug"]) else {}), **({"c": v["city"]} if v["city"] != "helsinki" else {}),
+            **({} if has_page(v) else {"np": 1})} for v in venues]  # np = no restaurant page: the app does not link it (30.11.: 404s)
     json.dump({"date": show_day, "days": days, "venues": app}, open(f"{out}/data/week.json", "w"), ensure_ascii=False, separators=(",", ":"))
 
     here = os.path.dirname(__file__)
@@ -1222,7 +1225,7 @@ def main(L, out, day, preview):
                           f'<span class="price">{fmt_price(pr) if pr else ""}</span><small>{dist_}</small></li>')
             return f'<section class="nearby"><h2>{t["nearby_h"]}</h2><p>{t["nearby_p"]}</p><ul class="picks">{"".join(li)}</ul></section>'
         for v in venues:
-            if not (v["ms"] or v["sources"]):
+            if not has_page(v):
                 continue
             o = v["oiva"] or {}
             path, alt = t["venue"].format(s=v["slug"]), T[other]["venue"].format(s=v["slug"])
@@ -1287,6 +1290,7 @@ def main(L, out, day, preview):
     # old restaurant addresses (before duplicate merging) keep working: 301 to the restaurant's page now
     reds = []
     live_slugs = {v["slug"] for v in venues}
+    paged = {v["slug"] for v in venues if has_page(v)}
     for old_s, v in legacy:
         k = v
         while id(k) in merged:
@@ -1294,7 +1298,10 @@ def main(L, out, day, preview):
         new_s = k.get("slug")
         if new_s and old_s != new_s and old_s not in live_slugs:
             for lg_ in ("fi", "en"):
-                reds.append(f'{T[lg_]["venue"].format(s=old_s)} {T[lg_]["venue"].format(s=new_s)} 301')
+                if new_s in paged:
+                    reds.append(f'{T[lg_]["venue"].format(s=old_s)} {T[lg_]["venue"].format(s=new_s)} 301')
+                elif k.get("dslug"):  # N59 (30.11.): the kept place has no page (no list source) – its area page, never a 301 to a 404
+                    reds.append(f'{T[lg_]["venue"].format(s=old_s)} {T[lg_]["area"].format(s=k["dslug"])} 301')
     open(f"{out}/_redirects", "w").write("\n".join(reds) + "\n")
     print("redirects", len(reds), file=sys.stderr)
     open(f"{out}/_headers", "w").write("https://:project.pages.dev/*\n  X-Robots-Tag: noindex\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex\n/data/*\n  Cache-Control: public, max-age=600\n/jako/*\n  Cache-Control: public, max-age=1800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n")
