@@ -223,7 +223,8 @@ with sync_playwright() as p:
     if g["ct"] is not None:
         check(g["ct"] <= g["mt"] + 2 and g["cb"] >= g["mb"] - 2, f"basemap canvas covers the map (no empty band) {g['ct']:.0f}-{g['cb']:.0f} vs {g['mt']:.0f}-{g['mb']:.0f}")
     check(g["sheet"] == "flex" and g["rows"] >= 1 and ("lounas" in g["title"] or "lounaat" in g["title"]), f"phone sheet shows lists ({g['title']!r}, rows {g['rows']})")
-    check(g["pins"] >= 20, f"price pins on map: {g['pins']}")
+    # price pins are drawn only in and around the view since 30.11. (before, ~half were far off screen): 17 in central Helsinki on a 416-list Monday
+    check(g["pins"] >= (8 if n_today >= 150 else 1), f"price pins on map: {g['pins']}")
     check(g["scroll"] <= g["vh"] + 2, f"phone page itself does not scroll (height {g['scroll']})")
     me = pg.evaluate("""()=>{const d=[...document.querySelectorAll('path.leaflet-interactive')].find(p=>p.getAttribute('fill')==='#2563eb');
       if(!d)return null;const r=d.getBoundingClientRect(),q=document.getElementById('q2').getBoundingClientRect(),s=document.getElementById('sheet').getBoundingClientRect();
