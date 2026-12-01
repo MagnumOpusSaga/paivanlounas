@@ -332,6 +332,48 @@ try:
 except Exception as e:
     check(False, f"own-site reader carry-over test crashed: {e}")
 
+# 1r. T05 (09 E1): one restaurant's error never stops the morning. A chain answer of the wrong shape, or an own-site reader crash,
+# is that one place's error; a site not started before the fetch deadline keeps what was read from it earlier this week.
+try:
+    import fetch_chains as _fc
+    _fc.get = lambda url: (0, None)  # no network in the test
+    def _cx(r, day):
+        if r["id"] == "bad":
+            raise AttributeError("'list' object has no attribute 'get'")
+        return {"status": "ok", "items": [{"title": "", "dishes": ["Lohikeitto"], "diets": [], "prices": [12.5], "price_text": None}]}
+    _fc.FETCH["compass"] = _cx
+    with _tf.TemporaryDirectory() as _td:
+        json.dump([{"id": "bad", "name": "Rikki", "source": "compass", "cost_center": 1}, {"id": "good", "name": "Ehjä", "source": "compass", "cost_center": 2}],
+                  open(f"{_td}/compass.json", "w"))
+        for _s in ("sodexo", "unicafe"):
+            json.dump([], open(f"{_td}/{_s}.json", "w"))
+        _fc.main(_td, "2026-12-01", f"{_td}/out.json")
+        _cr = {r["id"]: r["status"] for r in json.load(open(f"{_td}/out.json"))["results"]}
+    check(_cr == {"bad": "error:AttributeError", "good": "ok"}, f"chain fetch: one restaurant's error is skipped, the rest are kept ({_cr})")
+    _days = "2026-11-30,2026-12-01"
+    _ok_read = lambda r, days: {d: {"status": "ok_daily", "url": r["website"], "text": "Lohikeitto L"} for d in days} | {"_pages": [], "_pdfs": [], "_imgs": []}
+    def _rd(r, days):
+        if r["id"] == "bad":
+            raise IndexError("list index out of range")
+        return _ok_read(r, days)
+    _fi.read = _rd
+    with _tf.TemporaryDirectory() as _td:
+        json.dump([{"id": "bad", "name": "Rikki", "website": "https://rikki.fi/"}, {"id": "good", "name": "Ehjä", "website": "https://ehja.fi/"},
+                   {"id": "sug:x", "name": "x", "website": "https://x.fi/"}], open(f"{_td}/todo.json", "w"))
+        _fi.main(f"{_td}/todo.json", _days, f"{_td}/m_{{day}}.json")
+        _r1 = {r["id"]: r["status"] for r in json.load(open(f"{_td}/m_2026-12-01.json"))["results"]}
+        # next run past the deadline: nothing is fetched, this week's earlier readings stay
+        os.environ["LOUNAS_FETCH_MAX_MIN"] = "-1"
+        _fi.read = lambda r, days: (_ for _ in ()).throw(AssertionError("fetched after the deadline"))
+        _fi.main(f"{_td}/todo.json", _days, f"{_td}/m_{{day}}.json")
+        os.environ.pop("LOUNAS_FETCH_MAX_MIN", None)
+        _r2 = {r["id"]: (r["status"], r.get("now")) for r in json.load(open(f"{_td}/m_2026-12-01.json"))["results"]}
+    check(_r1 == {"bad": "unreachable", "good": "ok_daily", "sug:x": "ok_daily"}, f"own-site reader: one site's crash is skipped, the rest are kept ({_r1})")
+    check(_r2 == {"bad": ("skipped_deadline", None), "good": ("ok_daily", "skipped_deadline"), "sug:x": ("ok_daily", "skipped_deadline")},
+          f"own-site reader: sites not started before the deadline keep this week's readings ({_r2})")
+except Exception as e:
+    check(False, f"T05 run-does-not-crash test crashed: {type(e).__name__}: {e}")
+
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8799), functools.partial(Quiet, directory=DIST))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:8799"
