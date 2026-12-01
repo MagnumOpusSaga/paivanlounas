@@ -267,7 +267,7 @@ T = {
     "fi": {"home": "/", "areas": "/lounas/", "area": "/lounas/{s}/", "venue": "/ravintola/{s}/", "nav_areas": "Alueet", "theme": "Vaihda tumma/vaalea tila", "other": "In English", "other_home": "/en/",
            "wd": ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai"],
            "wd_short": ["Ma", "Ti", "Ke", "To", "Pe", "La", "Su"],
-           "h1_home": "Lounas tänään", "city_lunch": "Lounas {c}", "v_map": "Kartta", "v_list": "Lista", "d_list": "Lista", "d_map": "Kartta", "d_filter": "Suodata", "d_big": "Koko kartta", "d_back": "Takaisin listaan", "sheet_label": "Lounaat lähellä", "locate": "Hae sijaintini", "sheet_more": "Näytä lisää", "as_list": "Näytä listana", "done": "Valmis", "search_ph": "Hae ruokaa tai paikkaa",
+           "h1_home": "Lounas tänään", "city_lunch": "Lounas {c}", "v_map": "Kartta", "v_list": "Lista", "d_list": "Lista", "d_map": "Kartta", "d_filter": "Suodata", "d_big": "Koko kartta", "d_back": "Takaisin listaan", "sheet_label": "Lounaat lähellä", "skip": "Siirry sisältöön", "nav_main": "Päävalikko", "crumbs": "Murupolku", "map_label": "Lounaskartta", "view_label": "Näkymä", "locate": "Hae sijaintini", "sheet_more": "Näytä lisää", "as_list": "Näytä listana", "done": "Valmis", "search_ph": "Hae ruokaa tai paikkaa",
            "pills": [("near", "Lähellä"), ("pop", "Suosituimmat"), ("cheap", "Halvimmat"), ("veg", "Kasvis"), ("stu", "Opiskelija")], "search": "Hae ravintolaa, ruokaa tai aluetta", "near": "Lähellä",
            "cats": [("soup", "Keitto"), ("fish", "Kala"), ("chicken", "Kana"), ("meat", "Liha"), ("veg", "Kasvis"), ("pasta", "Pasta"), ("pizza", "Pizza"), ("burger", "Burger"), ("asian", "Aasialainen"), ("salad", "Salaatti"), ("buffet", "Buffet")],
            "chips": [("fav", "Suosikit"), ("menu", "Vain listalliset"), ("stu", "Opiskelijahinta"), ("open", "Auki nyt"), ("u13", "Alle 13 €"), ("etu", "Lounasetu ≤ 14 €"), ("cheap", "Halvin ensin"), ("Veg", "Kasvis"), ("G", "G"), ("L", "L"), ("M", "M"), ("oivaA", "Oiva A")],
@@ -293,7 +293,7 @@ T = {
     "en": {"home": "/en/", "areas": "/en/lunch/", "area": "/en/lunch/{s}/", "venue": "/en/restaurant/{s}/", "nav_areas": "Areas", "theme": "Switch dark/light mode", "other": "Suomeksi", "other_home": "/",
            "wd": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
            "wd_short": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-           "h1_home": "Lunch today", "city_lunch": "Lunch in {c}", "v_map": "Map", "v_list": "List", "d_list": "List", "d_map": "Map", "d_filter": "Filter", "d_big": "Full map", "d_back": "Back to list", "sheet_label": "Lunches nearby", "locate": "Find my location", "sheet_more": "Show more", "as_list": "Show as list", "done": "Done", "search_ph": "Search food or place",
+           "h1_home": "Lunch today", "city_lunch": "Lunch in {c}", "v_map": "Map", "v_list": "List", "d_list": "List", "d_map": "Map", "d_filter": "Filter", "d_big": "Full map", "d_back": "Back to list", "sheet_label": "Lunches nearby", "skip": "Skip to content", "nav_main": "Main menu", "crumbs": "Breadcrumb", "map_label": "Lunch map", "view_label": "View", "locate": "Find my location", "sheet_more": "Show more", "as_list": "Show as list", "done": "Done", "search_ph": "Search food or place",
            "pills": [("near", "Nearby"), ("pop", "Most liked"), ("cheap", "Cheapest"), ("veg", "Vegetarian"), ("stu", "Student")], "search": "Search restaurant, dish or area", "near": "Near me",
            "cats": [("soup", "Soup"), ("fish", "Fish"), ("chicken", "Chicken"), ("meat", "Meat"), ("veg", "Vegetarian"), ("pasta", "Pasta"), ("pizza", "Pizza"), ("burger", "Burger"), ("asian", "Asian"), ("salad", "Salad"), ("buffet", "Buffet")],
            "chips": [("fav", "Favourites"), ("menu", "With menu"), ("stu", "Student price"), ("open", "Open now"), ("u13", "Under 13 €"), ("etu", "Meal benefit ≤ 14 €"), ("cheap", "Cheapest first"), ("Veg", "Vegetarian"), ("G", "GF"), ("L", "LF"), ("M", "DF"), ("oivaA", "Oiva A")],
@@ -587,13 +587,14 @@ def page(lg, title, desc, path, alt_path, body, preview, extra_head="", og_image
     pk = path.rstrip("/").rsplit("/", 1)[-1][:40] if page_type(path) in ("venue", "area") else ""
     sd_attr = f' data-sd="{SHOW_DAY}"' if SHOW_DAY and page_type(path) in ("venue", "area", "topic") else ""
     ads_attr = f' data-ads="{esc(json.dumps({"c": ADSENSE, **AD_SLOTS}))}"' if AD_SLOTS and index else ""
+    body = body.replace("<main ", '<main id="sisalto" tabindex="-1" ', 1)  # T13: target of the "Siirry sisältöön" skip link
     return f"""<!doctype html><html lang="{lg}" data-pt="{page_type(path)}" data-hl="{1 if has_list else 0}" data-k="{pk}"{sd_attr}{ads_attr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><meta name="description" content="{esc(desc)}"><link rel="canonical" href="{DOMAIN}{path}">{hl}{robots}
 <link rel="icon" href="/favicon.ico?v={VER['favicon.ico']}" sizes="48x48"><link rel="icon" href="/favicon.svg?v={VER['favicon.svg']}" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v={VER['apple-touch-icon.png']}"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light"><script>try{{if(localStorage.getItem("pl_theme")==="dark"){{document.documentElement.classList.add("dark");document.querySelector('meta[name=theme-color]').content="#211915"}}}}catch(e){{}}</script>
 <meta property="og:image" content="{DOMAIN}{og_image or '/icon-512.png'}">
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:type" content="website">
 <link rel="stylesheet" href="/style.css?v={VER['style.css']}">{extra_head}<script src="/m.js?v={VER['m.js']}" defer></script></head><body>{bar}
-<header class="top"><a class="logo" href="{t['home']}"><img src="/favicon.svg" width="28" height="28" alt="">Päivän lounas</a><nav><a href="{t['areas']}">{t['nav_areas']}</a><a href="{alt_path or t['other_home']}" hreflang="{other}" lang="{other}" aria-label="{t['other']}"><span class="lgf">{t['other']}</span><span class="lgs" aria-hidden="true">{other.upper()}</span></a><button type="button" class="themebtn" id="themebtn" aria-label="{t['theme']}" title="{t['theme']}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button></nav></header>
+<a class="skip" href="#sisalto">{t['skip']}</a><header class="top"><a class="logo" href="{t['home']}"><img src="/favicon.svg" width="28" height="28" alt="">Päivän lounas</a><nav aria-label="{t['nav_main']}"><a href="{t['areas']}">{t['nav_areas']}</a><a href="{alt_path or t['other_home']}" hreflang="{other}" lang="{other}" aria-label="{t['other']}"><span class="lgf">{t['other']}</span><span class="lgs" aria-hidden="true">{other.upper()}</span></a><button type="button" class="themebtn" id="themebtn" aria-label="{t['theme']}" title="{t['theme']}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button></nav></header>
 {body}
 <footer><p class="flinks">{' · '.join(f'<a href="{TOPIC_T[lg][k]["path"]}">{TOPIC_T[lg][k]["h1"]}</a>' for k in ("cheap", "veg", "buffet"))}</p><p>{t['footer1']}</p><p>{t['footer2']}</p><p>© 2026 Päivän lounas · <a href="{t['about']}">{t['about_l']}</a> · <a href="{t['privacy']}">{t['privacy_l']}</a> · {CONTACT}</p></footer></body></html>"""
 
@@ -1112,7 +1113,7 @@ def main(L, out, day, preview):
 <button type="button" id="pdone" class="pdone">{t['done']}</button>
 <div id="sel" class="selcard" hidden></div>
 <div class="ptop"><div><p class="sub" id="dlabel">{esc(ds_)}</p><h1 id="hh1" data-f="{esc(t['city_lunch'])}" data-c='{esc(json.dumps({k: c['name'] for k, c in CITIES.items()}, ensure_ascii=False))}'>{t['h1_home']}</h1></div>
-<div class="views" role="tablist"><button data-view="split" class="on">{t['v_map']}</button><button data-view="list">{t['v_list']}</button></div></div>
+<div class="views" role="group" aria-label="{t['view_label']}"><button type="button" data-view="split" class="on" aria-pressed="true">{t['v_map']}</button><button type="button" data-view="list" aria-pressed="false">{t['v_list']}</button></div></div>
 <div class="cats" id="cats" role="group">{cats}</div>
 <div class="search"><input id="q" type="search" placeholder="{esc(t['search'])}" aria-label="{esc(t['search'])}"><button id="near" type="button">{t['near']}</button></div>
 <div class="areas" id="areas" hidden></div>
@@ -1121,13 +1122,13 @@ def main(L, out, day, preview):
 <p class="hl">{' · '.join(f'<a href="{TOPIC_T[lg][k]["path"]}">{TOPIC_T[lg][k]["h1"]}</a>' for k in ("cheap", "veg", "buffet"))} · <a href="{t['areas']}">{t['nav_areas']}</a></p>
 <p class="hl">{' · '.join(f'<a href="{t["area"].format(s=k)}">{esc(t["city_lunch"].format(c=c["name"]))}</a>' for k, c in CITIES.items() if k in INDEX_CITIES)}{''.join(f' · <a href="{topic_t(lg, k)["cheap"]["path"]}">{esc(topic_t(lg, k)["cheap"]["h1"])}</a>' for k in CITIES if k in INDEX_CITIES and k != "helsinki")}</p>
 </section>
-<div id="map" role="region" aria-label="{t['v_map']}" data-big="{t['d_big']}" data-back="{t['d_back']}"></div>
-<div class="mtop" id="mtop"><label class="msearch"><span class="sr">{t['search_ph']}</span><input id="q2" type="search" autocomplete="off" placeholder="{t['search_ph']}"></label><button id="mfilt" type="button" class="mfbtn">{t['d_filter']}</button></div>
+<div id="map" role="region" aria-label="{t['map_label']}" data-big="{t['d_big']}" data-back="{t['d_back']}"></div>
+<div class="mtop" id="mtop"><label class="msearch"><span class="sr">{t['search_ph']}</span><input id="q2" type="search" autocomplete="off" placeholder="{t['search_ph']}" aria-label="{t['search_ph']}"></label><button id="mfilt" type="button" class="mfbtn">{t['d_filter']}</button></div>
 <button type="button" class="locfab" id="locfab" aria-label="{t['locate']}" title="{t['locate']}"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M21 3 3 10.5l7.2 2.3L12.5 20z"/></svg></button>
 <section class="sheet" id="sheet" aria-label="{t['sheet_label']}">
 <button type="button" class="grab" id="grab" aria-label="{t['sheet_more']}"><span></span></button>
 <h2 id="shTitle"></h2><div class="areas" id="areas2" hidden></div>
-<ul id="shRows" class="shrows"></ul>
+<ul id="shRows" class="shrows" aria-labelledby="shTitle"></ul>
 <div class="shfull"><div class="pills" role="group">{pills_html}</div>
 <div class="cards" id="cards"></div><p class="cardnav"><span id="cardPos"></span><button type="button" id="asList" class="linkbtn">{t['as_list']}</button></p></div>
 </section>
@@ -1201,7 +1202,7 @@ def main(L, out, day, preview):
             near_li = "".join(f'<li><a href="{t["area"].format(s=k[0])}">{esc(k[1])}</a> <small>· {nmenu[k]} {t["lists"]}</small></li>' for k in near)
             lead = A["lead"].format(d=esc(ds_), n=nm, c=esc(cheapest), v=nveg) if nm else A["lead0"].format(d=esc(ds_), t=len(vs))
             path, alt = t["area"].format(s=dslug), T[other]["area"].format(s=dslug)
-            body = f"""<main class="content"><nav class="crumbs"><a href="{t['home']}">{t['crumb_home']}</a> › <a href="{t['areas']}">{t['nav_areas']}</a> › {esc(dn)}</nav>
+            body = f"""<main class="content"><nav class="crumbs" aria-label="{t['crumbs']}"><a href="{t['home']}">{t['crumb_home']}</a> › <a href="{t['areas']}">{t['nav_areas']}</a> › {esc(dn)}</nav>
 <h1>{t['area_h1'].format(a=esc(dn))}</h1><p class="lead">{lead}</p>{area_near(vs, lg) if not nm else ""}
 <nav class="jump" aria-label="{A['jump']}">{''.join(jumps)}</nav>
 <div class="cols"><div class="maincol">{''.join(secs)}</div>
@@ -1250,7 +1251,7 @@ def main(L, out, day, preview):
         abody = (f'<main class="content aidxp"><h1>{t["areas_h1"]}</h1>'
                  f'<div class="afind"><input id="aq" type="search" autocomplete="off" placeholder="{esc(t["aq_ph"])}" aria-label="{esc(t["aq_ph"])}">'
                  f'<button type="button" id="anear" class="btn ghost">{t["a_near"]}</button></div>'
-                 f'<nav class="ajump">{"".join(jump)}</nav><section id="anearby" hidden><h2>{t["a_near_h"]}</h2><ul class="aidx"></ul></section>'
+                 f'<nav class="ajump" aria-label="{t["nav_areas"]}">{"".join(jump)}</nav><section id="anearby" hidden><h2>{t["a_near_h"]}</h2><ul class="aidx"></ul></section>'
                  f'<p id="anone" class="sub" hidden>{t["a_none"]}</p>{secs}</main>' + AREAS_JS.replace("__ERR__", json.dumps(t["a_loc_err"])))
         open(f"{out}{t['areas']}index.html", "w").write(page(lg, t["areas_title"], t["areas_h1"], t["areas"], T[other]["areas"], abody, preview, index=ix))
         # topic pages (cheapest / vegetarian / buffet per open city), refreshed daily; Espoo since 28.11.
@@ -1278,7 +1279,7 @@ def main(L, out, day, preview):
                            f'<p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-share="{img}" data-title="{esc(TP[key]["h1"])}">{A["share_b"]}</button>'
                            f'<a class="btn ghost" href="{img}" download>{A["share_dl"]}</a></p></div>') if img else ""
               ents = "".join(entry_html(v, mp_g, t, lg, show_area=True) for v in items) or f'<p class="nomenu">{TP["empty"]}</p>'
-              body = f"""<main class="content"><nav class="crumbs"><a href="{t['home']}">{t['crumb_home']}</a> › {esc(TP[key]['h1'])}</nav>
+              body = f"""<main class="content"><nav class="crumbs" aria-label="{t['crumbs']}"><a href="{t['home']}">{t['crumb_home']}</a> › {esc(TP[key]['h1'])}</nav>
   <h1>{esc(TP[key]['h1'])} {TP['today']}</h1><p class="lead">{lead}</p>
   <div class="cols"><div class="maincol"><section class="sec">{ents}</section><p style="margin-top:22px">{TP[key]['outro']}</p></div>
   <aside class="side">{share_box}<div class="box"><h2>{TP['more']}</h2><ul>{others_l}</ul></div><div class="box"><h2>{TP['areas']}</h2><ul>{areas_l}</ul></div>
@@ -1321,7 +1322,7 @@ def main(L, out, day, preview):
                   "geo": {"@type": "GeoCoordinates", "latitude": v["lat"], "longitude": v["lon"]}}
             if v.get("website"):
                 jl["url"] = v["website"]
-            body = f"""<main class="content"><nav class="crumbs"><a href="{t['home']}">{t['crumb_home']}</a>{dlink}</nav>
+            body = f"""<main class="content"><nav class="crumbs" aria-label="{t['crumbs']}"><a href="{t['home']}">{t['crumb_home']}</a>{dlink}</nav>
 <h1>{esc(t['venue_h1'].format(n=v['name']))}</h1><p class="addr">{esc(v['street'])}, {CITIES[v['city']]['name']}</p>{info_box(INFO.get(rid_) or INFO.get("sug:" + v["slug"]), lg, show_day) if not v["menu"] else ""}{near_box(v)}
 <h2>{esc(t['list_for'].format(d=ds_))}</h2>{menu_html(v['menu'], lg, v['slug'], show_day)}{week}{oiva}{web}{ad_block("content", lg) if v["menu"] else ""}
 <p class="actions"><a class="btn" href="{t['home']}?v={v['slug']}">{t['show_map']}</a> <a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination={v['lat']},{v['lon']}" rel="nofollow noopener">{t['route']}</a> {parkpenny(v, lg)} <a class="btn ghost" href="https://www.google.com/maps/search/?api=1&amp;query={urllib.parse.quote(v['name'] + ', ' + (v['street'] or '') + ', ' + CITIES[v['city']]['name'])}" rel="nofollow noopener">{t['g_reviews']}</a></p>

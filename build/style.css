@@ -177,6 +177,11 @@ html.dark .preview{background:#5a4b00;color:#fff3b0}
 /* ---- phone: map + bottom sheet (pull up = card carousel) ---- */
 .mtop,.sheet,.pdone{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* T13: skip link, visible only when focused from the keyboard */
+.skip{position:absolute;left:8px;top:-60px;z-index:2000;background:var(--card);color:var(--ink);padding:10px 14px;border-radius:10px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.skip:focus{top:8px}main[tabindex="-1"]:focus{outline:none}
+/* T13: links in the map popup (source, route) – Leaflet's #0078a8 was 3.5:1 on the dark popup */
+.leaflet-container .leaflet-popup-content a{color:var(--p-dark)}
 @media (max-width:899px){
   .app.sheetmode{display:block}
   .app:not(.listview) #map{position:fixed;left:0;right:0;top:var(--hdr,57px);bottom:0;height:auto;z-index:1}
