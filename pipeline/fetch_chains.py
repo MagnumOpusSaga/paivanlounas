@@ -80,7 +80,7 @@ def unicafe(r, day):
     global _uni
     if _uni is None:
         _uni = {x["id"]: x for x in (get("https://unicafe.fi/wp-json/swiss/v1/restaurants?lang=fi")[1] or [])}
-    x = _uni.get(str(r["menu_id"]))
+    x = _uni.get(str(r.get("menu_id")))
     if not x:
         return {"status": "no_id"}
     dt = datetime.date.fromisoformat(day)
@@ -108,10 +108,18 @@ def main(data_dir, day, out):
     for f in ("compass", "sodexo", "unicafe"):
         rest += json.load(open(f"{data_dir}/{f}.json"))
     def run(r):
-        res = FETCH[r["source"]](r, day)
-        return {"id": r["id"], "name": r["name"], "city": r.get("city"), "source": r["source"], **res}
+        # T05 (09 E1): one restaurant's odd answer (a list where a dict was expected, a missing id …) is that restaurant's
+        # error, not the whole morning's – before, one exception here stopped the run and no list was published
+        try:
+            res = FETCH[r["source"]](r, day)
+        except Exception as e:
+            res = {"status": "error:" + type(e).__name__}
+        return {"id": r.get("id"), "name": r.get("name"), "city": r.get("city"), "source": r.get("source"), **res}
     with ThreadPoolExecutor(6) as ex:
         res = list(ex.map(run, rest))
+    bad = [r for r in res if str(r.get("status", "")).startswith("error:")]
+    if bad:
+        print(f"::warning::fetch_chains {day}: {len(bad)} restaurants failed and were skipped ({[(r['name'], r['status']) for r in bad[:3]]})", flush=True)
     json.dump({"date": day, "results": res}, open(out, "w"), ensure_ascii=False, indent=1)
 
 

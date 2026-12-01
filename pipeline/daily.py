@@ -76,9 +76,11 @@ def main():
     mon = dt - datetime.timedelta(days=dt.weekday()) + datetime.timedelta(days=7 if dt.weekday() >= 5 else 0)
     week = [(mon + datetime.timedelta(days=i)).isoformat() for i in range(5)]
     # 1. chain APIs (Compass, Sodexo, UniCafe), Mon-Fri of this week
+    # T05 (09 E1): a chain fetch that fails as a whole no longer stops the run, today's included – the own-site lists still go out,
+    # and the quality gate (pipeline/quality_gate.py) alerts and keeps the live site if today is too thin
     for d in week:
-        if run(f"{P}/fetch_chains.py", "data", d, f"data/menus_chains_{d}.json", ok_fail=d != day):
-            print("chains failed for", d, flush=True)
+        if run(f"{P}/fetch_chains.py", "data", d, f"data/menus_chains_{d}.json", ok_fail=True):
+            print(("::warning::" if d == day else "") + "chains failed for", d, flush=True)
     # 2. Raflaamo public lunch page
     if run(f"{P}/raflaamo.py", "raw/raf_hki_parsed.json", ok_fail=True):
         json.dump([], open(f"{ROOT}/raw/raf_hki_parsed.json", "w"))

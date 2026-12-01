@@ -257,8 +257,27 @@ def main(inp, days, out):
     """days: comma-separated dates; out: path with {day} placeholder (or a plain path for one day)."""
     days = days.split(",")
     rest = json.load(open(inp))
+    # T05 (09 E1): a deadline for the whole fetch (default 22 min; 1.12. it took 15.5 min on a good morning and 22 min on a slow one,
+    # when the job hit its time limit and nothing was published). A site not started by then counts as not read: what was read from
+    # it earlier this week is kept below, like for a site that does not open. Hand-checked hints and form suggestions go first.
+    t_end = time.time() + float(os.environ.get("LOUNAS_FETCH_MAX_MIN") or 22) * 60
+
+    def safe(r):
+        if time.time() > t_end:
+            return {"status": "skipped_deadline", "url": r.get("website")}
+        try:
+            return read(r, days)
+        except Exception as e:  # one odd site is that site's problem – before, one exception emptied every own-site list of the day
+            return {"status": "unreachable", "url": r.get("website"), "err": "crash:" + type(e).__name__}
+
+    order = sorted(range(len(rest)), key=lambda i: 0 if str(rest[i].get("id", "")).startswith("sug:") else 1)
     with ThreadPoolExecutor(8) as ex:
-        res = list(ex.map(lambda r: (r, read(r, days)), rest))
+        got = dict(zip(order, ex.map(lambda i: safe(rest[i]), order)))
+    res = [(rest[i], got[i]) for i in range(len(rest))]
+    _late = sum(1 for _, x in res if x.get("status") == "skipped_deadline")
+    _crash = sum(1 for _, x in res if str(x.get("err", "")).startswith("crash:"))
+    if _late or _crash:
+        print(f"::warning::fetch_independent: {_late} sites not started before the deadline, {_crash} sites crashed the reader (earlier readings kept)", file=sys.stderr)
     if os.environ.get("LOUNAS_DEBUG_FILE"):  # whole-run dump for comparing what the runner sees with what a browser sees
         json.dump({r["id"]: {"site": r.get("website"), "status": (x if "status" in x else x[days[-1]]).get("status"), **x.get("_dbg", {})}
                    for r, x in res}, open(os.environ["LOUNAS_DEBUG_FILE"], "w"), ensure_ascii=False)
