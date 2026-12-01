@@ -147,6 +147,17 @@ def student_price(r):
     return False
 
 
+# N68 (1.12.): "Businesslounas on tauolla 30.11.2026–6.1.2027" (Café Lasipalatsi, Raflaamo page) was shown and counted as a lunch list.
+# A list whose first line (or one of at most two lines) says the lunch is paused / closed / not served is no list.
+PAUSED = re.compile(r"(?i)(\bon tauolla\b|\btauolla \d|\bei lounasta\b|\blounas(?:tarjoilu)? (?:on )?(?:suljettu|tauolla)\b|\blounastauko\b|"
+                    r"\blunch (?:is )?(?:paused|closed|on (?:a )?break)\b|\bno lunch (?:today|served|this)\b)")
+
+
+def paused(m):
+    ds = [d for it in (m or {}).get("items") or [] for d in it.get("d") or []]
+    return bool(ds) and any(PAUSED.search(d) for d in (ds if len(ds) <= 2 else ds[:1]))
+
+
 def menus_today(L, day):
     """Return {source_id: {items, source, url, kind}} from chain APIs, Raflaamo page and heuristic reader."""
     res = {}
@@ -192,7 +203,7 @@ def menus_today(L, day):
         if FASTFOOD.search(r.get("url") or ""):
             continue
         res[r["id"]] = {"items": r["items"], "src": "ravintolan oma sivu", "url": r.get("url"), "conf": "ai", "hours": r.get("hours")}
-    return res
+    return {k: m for k, m in res.items() if not paused(m)}
 
 
 def raflaamo_today(L):
@@ -206,6 +217,8 @@ def raflaamo_today(L):
         body = it[2:]
         ps = [float(x.replace(",", ".")) for x in re.findall(r"^(\d{1,2},\d{2}) €$", "\n".join(body), re.M)]
         dishes = [l for l in body if not re.match(r"^\d{1,2},\d{2} €$", l) and len(l) > 2][:12]
+        if paused({"items": [{"d": dishes}]}):
+            continue
         out[norm(r["name"])] = {"name": r["name"], "street": street,
                                 "menu": {"items": [{"t": "", "d": dishes, "diet": diets_of(*dishes), "p": min(ps) if ps else None}],
                                          "src": "Raflaamo", "url": "https://www.raflaamo.fi/fi/ravintolat/helsinki/lounas", "conf": "web", "hours": None}}
@@ -268,7 +281,7 @@ T = {
            "a_lists_today": "{n} listaa tänään", "a_all": "Kaikki – {c}", "a_none": "Ei osumia.", "a_loc_err": "Sijaintia ei saatu.", "lists": "listaa", "places": "paikkaa",
            "venue_h1": "{n} – lounas tänään", "venue_title": "{n} lounas tänään – lounaslista | Päivän lounas",
            "venue_desc": "{n} ({a}): päivän lounaslista, hinnat, ruokavaliot ja Oiva-arvosana.",
-           "list_for": "Lounaslista {d}", "week": "Tämän viikon listat", "nearby_h": "Lähellä tänään", "g_reviews": "Arviot Google Mapsissa", "like": "Söin täällä – hyvä lounas", "liked": "Kiitos! Merkitty suositukseksi", "pop_n": "kävijää suosittelee (30 pv)", "nearby_p": "Näillä lähimmillä ravintoloilla on tämän päivän lounaslista:", "nomenu": "Tämän päivän listaa ei ole saatavilla. Katso ravintolan omat sivut.",
+           "list_for": "Lounaslista {d}", "week": "Tämän viikon listat", "nearby_h": "Lähellä tänään", "g_reviews": "Arviot Google Mapsissa", "like": "Söin täällä – hyvä lounas", "liked": "Kiitos! Merkitty suositukseksi", "pop_n": "kävijää suosittelee (30 pv)", "nearby_p": "Lähimmät ravintolat, joilla on lounaslista {d}:", "nearby_old": "Lähellä ({d})", "nomenu": "Tämän päivän listaa ei ole saatavilla. Katso ravintolan omat sivut.",
            "src": "Lähde", "orig": "alkuperäinen lista", "oiva": "Oiva-arvosana", "oiva_rep": "Oiva-raportti", "website": "Ravintolan verkkosivu",
            "route": "Reittiohjeet", "park": "Halvin parkki lähellä (Parkpenny)", "oiva_txt": {"A": "Oivallinen", "B": "Hyvä", "C": "Korjattavaa", "D": "Huono"},
            "wrong": "Väärä tieto?", "wrong_ok": "Kiitos ilmoituksesta!", "report_h": "Onko tämä sinun ravintolasi?", "report_p": "Kerro, missä lounaslistasi julkaistaan (oma sivu tai pdf). Haemme sen jatkossa automaattisesti joka aamu – sinun ei tarvitse tehdä muuta.",
@@ -294,7 +307,7 @@ T = {
            "a_lists_today": "{n} menus today", "a_all": "All of {c}", "a_none": "No matches.", "a_loc_err": "Could not get your location.", "lists": "menus", "places": "places",
            "venue_h1": "{n} – lunch today", "venue_title": "{n} lunch today – lunch menu | Päivän lounas",
            "venue_desc": "{n} ({a}): today's lunch menu, prices, diets and Oiva food-safety rating.",
-           "list_for": "Lunch menu {d}", "week": "This week's menus", "nearby_h": "Nearby today", "g_reviews": "Reviews on Google Maps", "like": "I ate here – good lunch", "liked": "Thanks! Counted as a recommendation", "pop_n": "visitors recommend (30 days)", "nearby_p": "The closest restaurants with today's lunch menu:", "nomenu": "Today's menu is not available. See the restaurant's own website.",
+           "list_for": "Lunch menu {d}", "week": "This week's menus", "nearby_h": "Nearby today", "g_reviews": "Reviews on Google Maps", "like": "I ate here – good lunch", "liked": "Thanks! Counted as a recommendation", "pop_n": "visitors recommend (30 days)", "nearby_p": "The closest restaurants with a lunch menu on {d}:", "nearby_old": "Nearby ({d})", "nomenu": "Today's menu is not available. See the restaurant's own website.",
            "src": "Source", "orig": "original menu", "oiva": "Oiva food-safety rating", "oiva_rep": "Oiva report", "website": "Restaurant website",
            "route": "Directions", "park": "Cheapest parking nearby (Parkpenny)", "oiva_txt": {"A": "Excellent", "B": "Good", "C": "To be corrected", "D": "Poor"},
            "wrong": "Wrong info?", "wrong_ok": "Thanks for letting us know!", "report_h": "Is this your restaurant?", "report_p": "Tell us where your lunch menu is published (website or pdf). We will fetch it automatically every morning – nothing else is needed.",
@@ -460,6 +473,22 @@ if(navigator.share){try{await navigator.share({title:t,url:u})}catch(e){}return}
 try{await navigator.clipboard.writeText(u);b.textContent='\u2713'}catch(e){location.href=b.getAttribute('data-share')}})});</script>"""
 
 
+# N63 (1.12.): the box is built in the morning run; opened before the next run it showed yesterday's dishes under
+# "Lähellä tänään". The text names the day, and if the page is not from today (Helsinki), the heading names that day too.
+NEAR_JS = ('<script>(function(){try{var s=document.currentScript.previousElementSibling,'
+           'd=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Helsinki"}).format(new Date());'
+           'if(s&&s.getAttribute("data-day")!==d)s.querySelector("h2").textContent=s.getAttribute("data-alt")}catch(e){}})()</script>')
+
+
+def nearby_section(li, lg):
+    t, d = T[lg], NEAR_DAY[0]
+    return (f'<section class="nearby" data-day="{d}" data-alt="{esc(t["nearby_old"].format(d=datestr(d, lg)))}"><h2>{t["nearby_h"]}</h2>'
+            f'<p>{esc(t["nearby_p"].format(d=datestr(d, lg)))}</p><ul class="picks">{li}</ul></section>{NEAR_JS}')
+
+
+NEAR_DAY = [""]
+
+
 def area_near(vs, lg):
     """District without menus today: never an empty answer – the 5 nearest lunches (own data)."""
     pts = [v for v in vs if v.get("lat")]
@@ -471,7 +500,7 @@ def area_near(vs, lg):
     t = T[lg]
     li = "".join(f'<li><a href="{t["venue"].format(s=w["slug"])}">{esc(w["name"])}</a> <span class="mdish">{esc(clean_dish(w["menu"]["items"][0]["d"][0]))}</span>'
                  f'<span class="price">{fmt_price(lunch_price(w["menu"])) if lunch_price(w["menu"]) else ""}</span><small>{esc(w.get("district") or "")}</small></li>' for w in dd)
-    return f'<section class="nearby"><h2>{t["nearby_h"]}</h2><p>{t["nearby_p"]}</p><ul class="picks">{li}</ul></section>'
+    return nearby_section(li, lg)
 
 
 TODAY_M = []
@@ -628,7 +657,8 @@ def menu_html(m, lg, slug_=None, day=None, show_src=True):
 def parkpenny(v, lg):
     q = urllib.parse.urlencode({"lat": round(v["lat"], 5), "lon": round(v["lon"], 5), "q": v["name"], "dur": 60})
     base = "https://parkpenny.com/en/" if lg == "en" else "https://parkpenny.com/"
-    return f'<a class="btn ghost" href="{base}?{q}" rel="noopener">{T[lg]["park"]}</a>'
+    # N61 (1.12., spam guard rule 10): a link to Branu's own other site on every restaurant page must not pass link value
+    return f'<a class="btn ghost" href="{base}?{q}" rel="nofollow noopener">{T[lg]["park"]}</a>'
 
 
 def report_form(v, lg):
@@ -664,6 +694,7 @@ def main(L, out, day, preview):
     os.makedirs(out, exist_ok=True)
     days = week_days(day)
     show_day = day if datetime.date.fromisoformat(day).weekday() < 5 else days[0]
+    NEAR_DAY[0] = show_day
     global PREV_SITEMAP, SHOW_DAY
     SHOW_DAY = show_day
     try:
@@ -973,7 +1004,7 @@ def main(L, out, day, preview):
             "o": (v["oiva"] or {}).get("grade"), "d": v["district"], "w": v.get("website"), "ms": v["ms"],
             **({"lk": LIKES[v["slug"]]} if LIKES.get(v["slug"]) else {}), **({"c": v["city"]} if v["city"] != "helsinki" else {}),
             **({} if has_page(v) else {"np": 1})} for v in venues]  # np = no restaurant page: the app does not link it (30.11.: 404s)
-    json.dump({"date": show_day, "days": days, "venues": app}, open(f"{out}/data/week.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"date": show_day, "days": days, "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "venues": app}, open(f"{out}/data/week.json", "w"), ensure_ascii=False, separators=(",", ":"))
 
     here = os.path.dirname(__file__)
     for f in ("style.css", "app.js", "suggest.js", "m.js", "promo.js", "favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-48.png", "icon-192.png", "icon-512.png", "logo.png", "brand.html"):
@@ -1257,7 +1288,7 @@ def main(L, out, day, preview):
                 pr = lunch_price(w["menu"])
                 li.append(f'<li><a href="{t["venue"].format(s=w["slug"])}">{esc(w["name"])}</a> <span class="mdish">{esc(clean_dish(w["menu"]["items"][0]["d"][0]))}</span>'
                           f'<span class="price">{fmt_price(pr) if pr else ""}</span><small>{dist_}</small></li>')
-            return f'<section class="nearby"><h2>{t["nearby_h"]}</h2><p>{t["nearby_p"]}</p><ul class="picks">{"".join(li)}</ul></section>'
+            return nearby_section("".join(li), lg)
         for v in venues:
             if not has_page(v):
                 continue

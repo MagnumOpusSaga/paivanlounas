@@ -84,7 +84,7 @@ def main():
         json.dump([], open(f"{ROOT}/raw/raf_hki_parsed.json", "w"))
     # 3. restaurants' own websites (registry venues with a website and no chain source)
     # 3a. find official websites for places that have none (Claude + web search, once per venue, small budget; feedback 27.11.)
-    if os.environ.get("SITES_BUDGET", "0.75") not in ("0", ""):
+    if os.environ.get("SITES_BUDGET", "0.75") not in ("0", "", "off"):
         regs = ",".join(sorted(os.path.relpath(p_, ROOT) for p_ in glob.glob(f"{ROOT}/data/registry_*.json")))
         run(f"{P}/find_sites_ai.py", regs, "data/sites_found.json", "data/landed_raw.json", ok_fail=True)
     reg = load_registry()

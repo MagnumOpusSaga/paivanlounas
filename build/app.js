@@ -8,14 +8,14 @@
           like: "Söin täällä – hyvä lounas", liked: "Kiitos! Merkitty suositukseksi", pop: " suosittelee", none: "Ei osumia tällä valinnalla. Kokeile toista suodatinta tai siirrä karttaa.", ad: "Mainos", shN: " lounasta tänään", shNme: " lounasta tänään", route2: "Reitti", open2: "Lista ja tiedot", venue: "/ravintola/", noloc: "Sijaintia ei saatu.", close: "Sulje", walk: " min kävely", until: "auki ", untilEnd: " asti", closes: "sulkeutuu ", closesEnd: " min päästä", ended: "lounas päättynyt", opens: "lounas ", t3me: "Kolme hyvää lähelläsi",
           t3map: "Kolme hyvää tällä alueella", route: "Reitti", loc: "Näytä sijaintini", fav: "Lisää suosikiksi", unfav: "Poista suosikeista", near: "lähintä näkyvissä", nofav: "Ei vielä suosikkeja – lisää niitä tähdestä ravintolan nimen vierestä.",
           stuTag: "Opiskelijaravintola", areasH: "Valitse alue", areasMine: "oma alue", nolistDot: "Ei päivän listaa – katso tiedot", wd: ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"], pp: "https://parkpenny.com/",
-          stWk: "Arkilounaat jatkuvat maanantaina", stDay: "Päivän listat päivittyvät aamulla", stPre: "Viikonloppu · ", stFrom: "alla {d} listat", stFrom0: "Alla {d} listat", stAhead: "alla {d} ennakkolistat – loput päivittyvät maanantaiaamuna",
+          stWk: "Arkilounaat jatkuvat maanantaina", upd: "päivitetty klo {t}", updOld: "listat haettu {d} klo {t} – päivän päivitys tulossa", stDay: "Päivän listat päivittyvät aamulla", stPre: "Viikonloppu · ", stFrom: "alla {d} listat", stFrom0: "Alla {d} listat", stAhead: "alla {d} ennakkolistat – loput päivittyvät maanantaiaamuna",
           gen: ["sunnuntain", "maanantain", "tiistain", "keskiviikon", "torstain", "perjantain", "lauantain"] },
     en: { n: " restaurants", menu: " – with menu", nomenu: "No menu for this day.", site: "Restaurant website", src: "Source", orig: "original",
           wrong: "Wrong info?", wrongOk: "Thanks for letting us know!", onmap: "On map", more: "Show more", empty: "No matches for this day.", clear: "Clear filters", otherDays: "Matches on other days:", park: "Parking nearby",
           like: "I ate here – good lunch", liked: "Thanks! Counted as a recommendation", pop: " recommend", none: "Nothing with this choice. Try another filter or move the map.", ad: "Advertisement", shN: " lunches today", shNme: " lunches today", route2: "Directions", open2: "Menu and details", venue: "/en/restaurant/", noloc: "Could not get your location.", close: "Close", walk: " min walk", until: "open until ", untilEnd: "", closes: "closes in ", closesEnd: " min", ended: "lunch over", opens: "lunch ", t3me: "Three good picks near you",
           t3map: "Three good picks in this area", route: "Directions", loc: "Show my location", fav: "Add to favourites", unfav: "Remove from favourites", near: "nearest shown", nofav: "No favourites yet – add them with the star next to a restaurant name.",
           stuTag: "Student restaurant", areasH: "Pick an area", areasMine: "your area", nolistDot: "No menu today – see details", wd: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], pp: "https://parkpenny.com/en/",
-          stWk: "Weekday lunches resume on Monday", stDay: "Today's menus are updated in the morning", stPre: "Weekend · ", stFrom: "showing {d} menus", stFrom0: "Showing {d} menus", stAhead: "{d} menus published in advance – the rest arrive Monday morning",
+          stWk: "Weekday lunches resume on Monday", upd: "updated {t}", updOld: "menus fetched {d} at {t} – today's update coming", stDay: "Today's menus are updated in the morning", stPre: "Weekend · ", stFrom: "showing {d} menus", stFrom0: "Showing {d} menus", stAhead: "{d} menus published in advance – the rest arrive Monday morning",
           gen: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] }
   }[LG];
   var favs = {}; try { (JSON.parse(localStorage.getItem("pl_fav") || "[]")).forEach(function (k) { favs[k] = 1; }); } catch (e) {}
@@ -111,6 +111,15 @@
     if (t < state.day) return { wk: wk, title: wk ? S.stWk : S.stDay, note: (wk ? S.stPre : "") + S.stAhead.replace("{d}", dlab) };  // Monday preview on a weekend
     return { wk: wk, title: wk ? S.stWk : S.stDay, note: from ? (wk ? S.stPre + S.stFrom.replace("{d}", from) : S.stFrom0.replace("{d}", from)) : (wk ? S.stPre.replace(/ · $/, "") : "") };
   }
+  // N63 (1.12.): when were these lists fetched? Before the morning run the newest lists are from yesterday's run – say so.
+  function updInfo() {
+    if (!state.at) return "";
+    var a = new Date(state.at); if (isNaN(a)) return "";
+    var hm = a.getHours() + "." + String(a.getMinutes()).padStart(2, "0");
+    var ad = a.getFullYear() + "-" + String(a.getMonth() + 1).padStart(2, "0") + "-" + String(a.getDate()).padStart(2, "0");
+    if (ad >= today()) return S.upd.replace("{t}", hm);
+    return stale() ? "" : S.updOld.replace("{d}", a.getDate() + "." + (a.getMonth() + 1) + ".").replace("{t}", hm);
+  }
   function hours(v) { var m = M(v); var r = m && m.hours && m.hours.match(/(\d{1,2})[:.](\d{2})\s*[–-]\s*(\d{1,2})[:.](\d{2})/); return r ? [(+r[1]) * 60 + (+r[2]), (+r[3]) * 60 + (+r[4]), r[3] + "." + r[4]] : null; }
   function openNow(v) {
     var h = hours(v); if (!h || state.day !== today()) return false;
@@ -175,7 +184,7 @@
       }).join("") + "</ul>" + '<p class="src">' + S.src + ": " + esc(m.src) + (m.url ? ' – <a href="' + esc(m.url) + '" rel="nofollow noopener" target="_blank">' + S.orig + "</a>" : "") +
         ' · <a href="#" class="wrong" data-wrong="' + esc(v.i) + '" data-day="' + state.day + '" data-ok="' + esc(S.wrongOk) + '" rel="nofollow">' + S.wrong + "</a></p>";
     return s + '<p class="pp">' + (withLinks ? '<a href="#" class="onmap" data-go="' + esc(v.i) + '">' + S.onmap + "</a> · " : "") +
-      '<a href="' + routeLink(v) + '" target="_blank" rel="noopener">' + S.route + '</a> · <a href="' + ppLink(v) + '" target="_blank" rel="noopener">' + S.park + "</a></p>";
+      '<a href="' + routeLink(v) + '" target="_blank" rel="noopener">' + S.route + '</a> · <a href="' + ppLink(v) + '" target="_blank" rel="nofollow noopener">' + S.park + "</a></p>";
   }
   function head(v) {
     var p = minPrice(v), dk = dist(v);
@@ -297,7 +306,7 @@
   function render() {
     var list = filtered();
     var dt = new Date(state.day + "T12:00:00");
-    $("dlabel").textContent = S.wd[dt.getDay()] + " " + dt.getDate() + "." + (dt.getMonth() + 1) + "." + dt.getFullYear();
+    $("dlabel").textContent = S.wd[dt.getDay()] + " " + dt.getDate() + "." + (dt.getMonth() + 1) + "." + dt.getFullYear() + (updInfo() ? " · " + updInfo() : "");
     renderTop3(list);
     renderList(list);
     renderSheet(list);
@@ -430,7 +439,11 @@
     var el = $(id); if (el) el.addEventListener("click", function (e) { var b = e.target.closest("[data-area]"); if (b) goArea(b.getAttribute("data-area")); });
   });
   var pt0 = null;
-  map.on("zoomend moveend", function () { clearTimeout(pt0); pt0 = setTimeout(drawPins, 120); });
+  // 1.12.: redrawing the pins removed the marker whose popup was open, so a click on a list row or a pick (map pans to it)
+  // opened the popup and closed it half a second later. While a popup is open the pins wait; they are redrawn when it closes.
+  map.on("popupopen", function () { state.popOpen = true; });
+  map.on("popupclose", function () { state.popOpen = false; if (state.pinsStale) { state.pinsStale = false; clearTimeout(pt0); pt0 = setTimeout(drawPins, 120); } });
+  map.on("zoomend moveend", function () { clearTimeout(pt0); pt0 = setTimeout(function () { if (state.popOpen) { state.pinsStale = true; return; } drawPins(); }, 120); });
   function select(id) {
     state.sel = id;
     document.querySelectorAll(".list>li.sel").forEach(function (x) { x.classList.remove("sel"); });
@@ -498,7 +511,8 @@
     $("shTitle").textContent = st ? st.title : list.length + (state.me ? S.shNme : S.shN);
     var peek = state.f.stu ? list : list.filter(function (v) { return !isStu(v); }).concat(list.filter(isStu));
     state.peek = peek.slice(0, 2);
-    $("shRows").innerHTML = (st && st.note ? '<li class="stn" role="status">' + esc(st.note) + "</li>" : "") + promoHtml("li", "prow") + peek.slice(0, 2).map(function (v, k) {
+    var uo = !st && updInfo().indexOf(S.updOld.slice(0, 6)) === 0 ? updInfo() : "";
+    $("shRows").innerHTML = (st && st.note ? '<li class="stn" role="status">' + esc(st.note) + "</li>" : uo ? '<li class="stn" role="status">' + esc(uo) + "</li>" : "") + promoHtml("li", "prow") + peek.slice(0, 2).map(function (v, k) {
       return '<li><button type="button" data-k="' + k + '"><span class="r1"><b>' + esc(v.n) + "</b><b>" + priceTxt(v) + '</b></span><span class="r2">' +
         esc(firstDish(v) || S.nomenu) + '</span><span class="r3">' + walkTxt(v) + "</span></button></li>";
     }).join("");
@@ -716,7 +730,7 @@
     return d; } });
   new Loc().addTo(map);
   fetch("/data/week.json").then(function (r) { return r.json(); }).then(function (d) {
-    state.data = d.venues; state.days = d.days; setTimeout(function () { try { cityH1(); } catch (e) {} }, 0);
+    state.data = d.venues; state.days = d.days; state.at = d.at; setTimeout(function () { try { cityH1(); } catch (e) {} }, 0);
     var nPop = d.venues.filter(function (v) { return v.lk; }).length;
     document.querySelectorAll('[data-pill="pop"]').forEach(function (b) { b.hidden = nPop < 5; });
     var t = today(); state.day = d.days.indexOf(t) >= 0 ? t : d.date;

@@ -1,7 +1,9 @@
 // N41 zero tolerance: today's lunch lists must be online Mon–Fri by 07.00 Helsinki time.
 // GitHub's own schedule often starts 30–70 min late, so this Cloudflare cron checks /data/status.json
-// at 05.30 and 06.30 Helsinki time and, if today's lists are missing or thin, starts the
-// "Daily update" workflow itself (workflow_dispatch). At 06.30 it also opens an issue if they are still missing.
+// every half hour 04.30–06.30 Helsinki time and, if today's lists are missing or thin, starts the
+// "Daily update" workflow itself (workflow_dispatch). From 06.00 it also opens an issue (once a day) if they are still missing.
+// N64 (1.12.): GitHub started neither morning cron on Tue 1.12., the 05.30 rescue run hit the 40 min job limit, and the
+// lists came from the 06.30 run at 06.53. Now the first rescue starts at 04.30 (a run takes ~25–40 min) and the alarm is at 06.00.
 // Secret GH_TOKEN: fine-grained GitHub token for MagnumOpusSaga/paivanlounas only (Actions: write, Issues: write).
 const REPO = "MagnumOpusSaga/paivanlounas";
 const STATUS = "https://paivanlounas.fi/data/status.json";
@@ -21,7 +23,8 @@ async function gh(env, path, init = {}) {
 
 export async function check(env, force = false) {
   const now = helsinkiNow();
-  if (!force && (["Sat", "Sun"].includes(now.weekday) || ![5, 6].includes(now.hour))) return { skipped: "outside 05–06 Helsinki weekday window", now };
+  const inWindow = (now.hour === 4 && now.minute >= 30) || now.hour === 5 || now.hour === 6;
+  if (!force && (["Sat", "Sun"].includes(now.weekday) || !inWindow)) return { skipped: "outside 04.30–06.59 Helsinki weekday window", now };
   let st = null;
   for (const u of [STATUS, "https://paivanlounas.pages.dev/data/status.json"]) {
     try {
@@ -42,10 +45,16 @@ export async function check(env, force = false) {
     const r = await gh(env, "/actions/workflows/daily.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { morning: "1" } }) });
     out.dispatched = r.status; // 204 = started
   }
-  if (now.hour === 6 && now.minute >= 20) {
+  const title = `Lounaslistat myöhässä ${now.date}`;
+  let already = false;
+  if (now.hour === 6) {
+    const open = await (await gh(env, "/issues?state=all&per_page=20&sort=created&direction=desc")).json();
+    already = Array.isArray(open) && open.some((i) => i.title === title);
+  }
+  if (now.hour === 6 && !already) {
     const body = (unread ? "status.json ei auennut Workerista. " : "") + `Klo ${now.hour}.${String(now.minute).padStart(2, "0")} verkossa: päivä ${st.date || "?"}, listoja ${st.lists_today ?? "?"} / tavallinen ${st.lists_usual ?? "?"}. ` +
       (busy ? "Ajo on jo käynnissä." : "Aamutarkistus (Cloudflare Worker) käynnisti ajon.") + " N41: listojen pitää olla verkossa klo 7.00.";
-    const r = await gh(env, "/issues", { method: "POST", body: JSON.stringify({ title: `Lounaslistat myöhässä ${now.date}`, body }) });
+    const r = await gh(env, "/issues", { method: "POST", body: JSON.stringify({ title, body }) });
     out.issue = r.status;
   }
   return out;

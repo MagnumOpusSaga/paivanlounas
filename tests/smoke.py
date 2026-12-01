@@ -103,6 +103,64 @@ _fixed = [f for f in ("build/m.js", "functions/api/e.js", "functions/api/like.js
           if _re.search(r"2 \* 3600e3\)\.toISOString|timedelta\(hours=2\)", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", f)).read())]
 check(not _fixed, f"no fixed UTC+2 day left ({_fixed})")
 
+# 1p. N64 (1.12.): the morning check starts a run from 04.30 Helsinki time and opens one issue from 06.00 if lists are still missing
+_wk = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workers", "morning-check", "index.js")
+_js = """
+import(process.argv[1]).then(async (w) => {
+  const out = [], issues = [];
+  for (const [iso, st] of [["2026-12-01T02:30:00Z", "2026-11-30"], ["2026-12-01T04:00:00Z", "2026-11-30"], ["2026-12-01T04:30:00Z", "2026-11-30"],
+                           ["2026-12-01T04:30:00Z", "2026-12-01"], ["2026-12-01T05:10:00Z", "2026-11-30"], ["2026-12-01T02:00:00Z", "2026-11-30"]]) {
+    const RD = Date; global.Date = class extends RD { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return new RD(iso).getTime(); } };
+    let disp = 0, iss = 0;
+    global.fetch = async (u, init = {}) => {
+      u = String(u);
+      if (u.includes("status.json")) return { ok: true, json: async () => ({ date: st, lists_today: 450, lists_usual: 448 }) };
+      if (u.includes("/dispatches")) { disp++; return { status: 204 }; }
+      if (u.includes("/actions/workflows/daily.yml/runs")) return { json: async () => ({ workflow_runs: [] }) };
+      if (u.includes("/issues") && init.method === "POST") { iss++; issues.push(JSON.parse(init.body).title); return { status: 201 }; }
+      if (u.includes("/issues")) return { json: async () => issues.map((t) => ({ title: t })) };
+      return { ok: false };
+    };
+    const r = await w.check({ GH_TOKEN: "x" });
+    global.Date = RD;
+    out.push([iso.slice(11, 16), st.slice(8), r.skipped ? "skip" : r.fresh ? "fresh" : "run", disp, iss]);
+  }
+  console.log(JSON.stringify(out));
+});
+"""
+try:
+    _o = subprocess.run(["node", "--input-type=module", "-e", _js, "file://" + os.path.abspath(_wk)], capture_output=True, text=True, timeout=30)
+    _w = json.loads(_o.stdout.strip() or "[]")
+except Exception as e:
+    _w = [str(e)]
+# UTC 02.30 = 04.30 Helsinki (start), 04.00 = 06.00 (run + issue), 04.30 = 06.30 (run, no 2nd issue), fresh -> nothing, 07.10 -> skip, 04.00 -> skip
+_want = [["02:30", "30", "run", 1, 0], ["04:00", "30", "run", 1, 1], ["04:30", "30", "run", 1, 0], ["04:30", "01", "fresh", 0, 0],
+         ["05:10", "30", "skip", 0, 0], ["02:00", "30", "skip", 0, 0]]
+check(_w == _want, f"morning check: rescue run from 04.30, one issue from 06.00 ({_w} {(_o.stderr or '')[:200] if '_o' in dir() else ''})")
+
+import glob as _glob
+# 1q. N68 (1.12.): a "lunch is paused / closed" notice is no list (Café Lasipalatsi: "Businesslounas on tauolla 30.11.2026–6.1.2027")
+try:
+    _pz = [_bs.paused({"items": [{"d": d}]}) for d in (
+        ["Businesslounas on tauolla 30.11.2026–6.1.2027", "Tervetuloa nauttimaan joululounaasta!", "Kolmen ruokalajin joululounas"],
+        ["Ei lounasta tänään"], ["Lounas suljettu"],
+        ["Forno lunch: Two slices of pizza, caprese salad and a soda."], ["Hernekeitto", "Pannukakku", "Kalaa", "Ei lounasta 6.12. itsenäisyyspäivänä"])]
+    check(_pz == [True, True, True, False, False], f"paused / closed lunch notices are not lists, real lists stay ({_pz})")
+except (NameError, AttributeError):
+    check(False, "build_site.py paused() missing for the paused-notice check")
+_wj = json.load(open(os.path.join(DIST, "data", "week.json")))
+check(bool(_re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", _wj.get("at") or "")), f"week.json says when the lists were built (N63: {_wj.get('at')})")
+_np = _nb = 0
+for _f in _glob.glob(f"{DIST}/ravintola/*/index.html")[:4000]:
+    _h = open(_f, encoding="utf-8").read()
+    for _sec in _re.findall(r'<section class="nearby"[^>]*>.*?</section>', _h, _re.S):
+        _np += 1
+        _d = _re.search(r'data-day="([0-9-]+)"', _sec)
+        _y, _mo, _dd = (_d.group(1).split("-") if _d else ("x", "x", "x"))
+        if not _d or _d.group(1) != _wj["date"] or f"{int(_dd)}.{int(_mo)}.{_y}" not in _sec:
+            _nb += 1
+check(_nb == 0, f"'Lähellä tänään' boxes name their day and carry it for the stale check ({_nb} bad of {_np}, N63)")
+
 # 1c. N46 lunch facts box: only on pages without today's list, always with the source link (never an unsourced claim)
 import glob as _glob
 _boxes = _bad = 0
@@ -115,6 +173,17 @@ for _f in _glob.glob(f"{DIST}/ravintola/*/index.html"):
             _bad += 1
 print(f"info lunch facts boxes (N46): {_boxes}")
 check(_bad == 0, f"lunch facts boxes only on pages without today's list and always with a source link ({_bad} bad)")
+
+# 1o. N61 (1.12., spam guard rule 10): links to Branu's other sites (Parkpenny on every restaurant page) carry nofollow
+_OWN = r"(?:parkpenny\.com|latutilanne\.com|kaupatauki\.fi|lahtevat\.fi|saapuvat\.fi|halytyskartta\.fi|rarecar\.eu|evbatteryage\.com|wheretoswimtoday\.com|tespalkka\.fi|pisterajat\.fi|koululomat\.fi|asumisenhinta\.fi)"
+_nf = []
+for _f in _glob.glob(f"{DIST}/**/*.html", recursive=True):
+    for _a in _re.findall(r"<a\b[^>]*href=\"https?://(?:www\.)?" + _OWN + r"[^>]*>", open(_f, encoding="utf-8").read()):
+        if not _re.search(r'rel="[^"]*nofollow', _a):
+            _nf.append(os.path.relpath(_f, DIST)); break
+_appjs = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "app.js")).read()
+_ppa = _re.findall(r"ppLink\(v\) \+ '[^']*'", _appjs)
+check(not _nf and _ppa and all("nofollow" in x for x in _ppa), f"links to Branu's other sites are nofollow (pages {len(_nf)}: {_nf[:3]}, app {_ppa})")
 
 # 1f. a new city's pages stay out of search engines until Branu opens the city (LOUNAS_INDEX_CITIES; spam rule)
 _open = set((os.environ.get("LOUNAS_INDEX_CITIES") or "helsinki").split(","))
@@ -275,7 +344,8 @@ with sync_playwright() as p:
         pg = c.new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        for pat in ("**/cloudflareinsights.com/**", "**/api/e", "**/api/like", "**/googlesyndication.com/**"):
+        # N36 (1.12.): '**/cloudflareinsights.com/**' does not match static.cloudflareinsights.com
+        for pat in ("**/*cloudflareinsights.com/**", "**/cdn-cgi/rum*", "**/api/e", "**/api/like", "**/googlesyndication.com/**"):
             pg.route(pat, lambda r: r.abort())
         return pg, errs
 
@@ -455,7 +525,35 @@ with sync_playwright() as p:
     pg.click(".list [data-clear]"); pg.wait_for_timeout(700)
     nl2 = pg.evaluate("document.querySelectorAll('.list>li[data-i]').length")
     check(nl2 >= 20 and pg.input_value("#q") == "", f"desktop: clear filters brings the list back ({nl2} rows)")
+    # 1.12.: a click on a list row / one of the three picks opened the map popup and the pin redraw closed it 0.5 s later
+    pg.click(".list>li[data-i] >> nth=2"); pg.wait_for_timeout(1800)
+    pop = pg.evaluate("[...document.querySelectorAll('.leaflet-popup a')].map(a=>a.textContent.trim()).join('|')")
+    check("Reitti" in pop, f"desktop: list row click keeps the map popup open with a route link ({pop[:80]!r})")
+    if pg.is_visible("#top3 [data-t3] >> nth=1"):
+        pg.click("#top3 [data-t3] >> nth=1"); pg.wait_for_timeout(1800)
+        pop = pg.evaluate("document.querySelectorAll('.leaflet-popup').length")
+        check(pop == 1, f"desktop: a pick (three good ones) keeps its map popup open ({pop})")
+    else:
+        print("info desktop: three picks not shown at this point, pick popup not tested")
     check(not errs, f"desktop JS errors: {errs[:3]}")
+
+    # N63 (1.12.): a 'Lähellä tänään' box opened the next morning (before the run) names its own day, not 'today'
+    _nv = next((os.path.basename(os.path.dirname(f)) for f in sorted(_glob.glob(f"{DIST}/ravintola/*/index.html"))
+                if 'class="nearby" data-day=' in open(f, encoding="utf-8").read()), None)
+    if _nv:
+        for _shift, _want_today in ((0, True), (1, False)):
+            c2 = b.new_context(viewport={"width": 390, "height": 844}, timezone_id="Europe/Helsinki")
+            pg2 = c2.new_page()
+            for pat in ("**/*cloudflareinsights.com/**", "**/cdn-cgi/rum*", "**/api/e", "**/api/like", "**/googlesyndication.com/**"):
+                pg2.route(pat, lambda r: r.abort())
+            _t0 = datetime.datetime.fromisoformat(_wj["date"] + "T09:30:00+02:00") + datetime.timedelta(days=_shift)
+            pg2.clock.set_fixed_time(_t0)
+            pg2.goto(f"{BASE}/ravintola/{_nv}/", wait_until="domcontentloaded"); pg2.wait_for_timeout(600)
+            _h2 = pg2.evaluate("document.querySelector('section.nearby h2').textContent")
+            check(("tänään" in _h2) == _want_today, f"nearby box heading on day +{_shift}: {_h2!r} (/ravintola/{_nv}/)")
+            c2.close()
+    else:
+        print("info no restaurant page with a nearby box in this build")
 
     # 4. a restaurant page with a menu, and the cheapest-lunch page
     for path in ([f"/ravintola/{venue}/"] if venue else []) + ["/halvin-lounas-helsinki/"]:
