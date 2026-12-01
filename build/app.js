@@ -442,8 +442,10 @@
   // 1.12.: redrawing the pins removed the marker whose popup was open, so a click on a list row or a pick (map pans to it)
   // opened the popup and closed it half a second later. While a popup is open the pins wait; they are redrawn when it closes.
   map.on("popupopen", function () { state.popOpen = true; });
-  map.on("popupclose", function () { state.popOpen = false; if (state.pinsStale) { state.pinsStale = false; clearTimeout(pt0); pt0 = setTimeout(drawPins, 120); } });
-  map.on("zoomend moveend", function () { clearTimeout(pt0); pt0 = setTimeout(function () { if (state.popOpen) { state.pinsStale = true; return; } drawPins(); }, 120); });
+  // (a click on another pin closes one popup and opens the next: the redraw is checked again when its timer fires)
+  function redrawPins() { clearTimeout(pt0); pt0 = setTimeout(function () { if (state.popOpen) { state.pinsStale = true; return; } drawPins(); }, 120); }
+  map.on("popupclose", function () { state.popOpen = false; if (state.pinsStale) { state.pinsStale = false; redrawPins(); } });
+  map.on("zoomend moveend", redrawPins);
   function select(id) {
     state.sel = id;
     document.querySelectorAll(".list>li.sel").forEach(function (x) { x.classList.remove("sel"); });

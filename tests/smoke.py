@@ -529,6 +529,16 @@ with sync_playwright() as p:
     pg.click(".list>li[data-i] >> nth=2"); pg.wait_for_timeout(1800)
     pop = pg.evaluate("[...document.querySelectorAll('.leaflet-popup a')].map(a=>a.textContent.trim()).join('|')")
     check("Reitti" in pop, f"desktop: list row click keeps the map popup open with a route link ({pop[:80]!r})")
+    # ... and with a popup open, a click on another price pin opens that one's popup (it must survive the redraw too)
+    _pn = pg.evaluate("""()=>{const m=document.getElementById('map').getBoundingClientRect(),pp=document.querySelector('.leaflet-popup');
+      const pr=pp?pp.getBoundingClientRect():{left:0,right:0,top:0,bottom:0};
+      const p=[...document.querySelectorAll('.pin')].map(e=>e.getBoundingClientRect()).find(b=>b.width&&b.left>m.left+20&&b.right<m.right-20&&b.top>m.top+20&&b.bottom<m.bottom-20&&
+        (b.right<pr.left-10||b.left>pr.right+10||b.bottom<pr.top-10||b.top>pr.bottom+10));
+      return p?[p.left+p.width/2,p.top+p.height/2]:null}""")
+    if _pn:
+        pg.mouse.click(_pn[0], _pn[1]); pg.wait_for_timeout(1800)
+        pop = pg.evaluate("[...document.querySelectorAll('.leaflet-popup a')].map(a=>a.textContent.trim()).join('|')")
+        check("Reitti" in pop, f"desktop: with a popup open, a click on another pin keeps the new popup open ({pop[:60]!r})")
     if pg.is_visible("#top3 [data-t3] >> nth=1"):
         pg.click("#top3 [data-t3] >> nth=1"); pg.wait_for_timeout(1800)
         pop = pg.evaluate("document.querySelectorAll('.leaflet-popup').length")
