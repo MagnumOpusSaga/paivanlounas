@@ -193,6 +193,49 @@ for _c in ("espoo", "vantaa", "kauniainen"):
         check('content="noindex' in open(_pth).read(), f"{_c}: city page is noindex until the city is opened")
         check(f"/lounas/{_c}/" not in open(os.path.join(DIST, "sitemap.xml")).read(), f"{_c}: city page not in the sitemap yet")
 
+# 1s. T06 index watch (09 E2): never publish a build that lost > 10 % of the indexable pages or tells robots to stay out of the whole
+# site; warn before Cloudflare Pages' limits (20 000 files, 2 000 redirects – redirects past that are ignored and old addresses 404)
+_iw_p = os.path.join(DIST, "data", "index_watch.json")
+_iw = json.load(open(_iw_p)) if os.path.exists(_iw_p) else {}
+_n_sm = len(_re.findall(r"<loc>", open(os.path.join(DIST, "sitemap.xml")).read()))
+check(_iw.get("indexable") == _n_sm, f"index watch: build reports the sitemap's {_n_sm} pages ({_iw.get('indexable')})")
+check(not _iw.get("blocked"), f"index watch: indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')}, not more than -10 % "
+      f"(LOUNAS_INDEX_DROP_OK=1 when Branu has decided the drop; lost e.g. {_iw.get('lost_sample', [])[:5]})")
+print(f"info indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')}, files {_iw.get('files')}, redirects {_iw.get('redirects')}")
+if os.environ.get("LOUNAS_GATE") == "1":
+    _rb = open(os.path.join(DIST, "robots.txt")).read()
+    _all = _re.search(r"(?im)^user-agent:\s*\*\s*$(?:\n(?!user-agent).*)*?\n\s*disallow:\s*/\s*$", _rb)
+    check(not _all and "Sitemap:" in _rb, f"robots.txt lets search engines in and names the sitemap ({_rb[:60]!r})")
+_files = sum(len(fs) for _, _, fs in os.walk(DIST))
+check(_files < 20000, f"files {_files} under Cloudflare Pages' 20 000 limit")
+if _files >= 15000:
+    print(f"::warning::{_files} files - Cloudflare Pages takes at most 20 000 (T06)")
+_nred = sum(1 for ln in open(os.path.join(DIST, "_redirects")) if ln.strip()) if os.path.exists(os.path.join(DIST, "_redirects")) else 0
+if _nred >= 1600:
+    print(f"::warning::{_nred} redirects - Cloudflare Pages follows at most 2 000, the rest 404 (T06)")
+print(f"info files {_files}, redirects {_nred}")
+try:  # the watch itself: a 55 % drop blocks and keeps the saved state, a 5 % drop passes and is saved
+    import tempfile as _tf2
+    _res = []
+    for _keep, _ok_env in ((90, ""), (190, ""), (90, "1")):
+        with _tf2.TemporaryDirectory() as _td:
+            os.makedirs(f"{_td}/data"); os.makedirs(f"{_td}/out")
+            json.dump({f"/p{i}/": ["h", "2026-11-30"] for i in range(200)}, open(f"{_td}/data/lastmod.json", "w"))
+            _g0, _s0, _e0 = _bs.GATE_ON, dict(_bs.SITEMAP), os.environ.get("LOUNAS_INDEX_DROP_OK")
+            _bs.GATE_ON = True; _bs.SITEMAP.clear(); _bs.SITEMAP.update({f"/p{i}/": "h" for i in range(_keep)}); _bs.INDEX_WATCH.clear()
+            os.environ["LOUNAS_INDEX_DROP_OK"] = _ok_env
+            with __import__("contextlib").redirect_stderr(__import__("io").StringIO()):  # no ::error:: annotation from the test itself
+                _bs.write_sitemap(f"{_td}/out", _td, "2026-12-01")
+            _res.append((_bs.INDEX_WATCH.get("blocked"), len(json.load(open(f"{_td}/data/lastmod.json")))))
+            _bs.GATE_ON = _g0; _bs.SITEMAP.clear(); _bs.SITEMAP.update(_s0)
+            if _e0 is None:
+                os.environ.pop("LOUNAS_INDEX_DROP_OK", None)
+            else:
+                os.environ["LOUNAS_INDEX_DROP_OK"] = _e0
+    check(_res == [(True, 200), (False, 190), (False, 90)], f"index watch blocks a > 10 % drop and keeps the saved sitemap ({_res})")
+except Exception as e:
+    check(False, f"index watch test crashed: {type(e).__name__}: {e}")
+
 # 1l. city opening bar uses the cleaned denominator (T08, L-020 / Branu 30.11. Q4 = A): the old share fed itself (a place
 # with a list counted as a lunch place, Vantaa showed 42 % and meets_bar true while the cleaned share was ~9-14 %)
 _cj = json.load(open(os.path.join(DIST, "data", "cities.json")))

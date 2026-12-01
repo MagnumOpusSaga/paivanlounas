@@ -27,3 +27,6 @@ npx wrangler@3 pages deploy dist --project-name paivanlounas --branch main
 
 ## Website discovery
 `pipeline/find_websites.py data/registry_helsinki.json data/websites_found.json` tries likely domains (name.fi, name.com, ravintola-name.fi …) for venues without a website and keeps a site only if its front page shows the venue's street or postal code and its name. Results were merged into the registry (field `website_found: "guess"`).
+
+## Indeksivahti (T06)
+Build kirjoittaa `dist/data/index_watch.json`:n (indeksoitavat sivut nyt / edellinen julkaistu sivukartta, tiedostot, ohjaukset). Savutesti estää julkaisun, jos indeksoitavia sivuja on yli 10 % vähemmän kuin edellisessä julkaisussa tai robots.txt kieltää koko sivun. Estetty build ei korvaa tallennettua tilaa (`data/lastmod.json`), joten seuraava ajo vertaa samaan julkaistuun sivukarttaan. Branun päättämä pudotus: `LOUNAS_INDEX_DROP_OK: "1"` daily.yml:n build-askeleeseen yhdeksi ajoksi. Varoitukset: tiedostoja ≥ 15 000 (Cloudflare Pages -raja 20 000), ohjauksia ≥ 1 600 (raja 2 000).

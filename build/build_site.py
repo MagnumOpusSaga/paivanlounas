@@ -355,6 +355,7 @@ GATE = {
 }
 SITEMAP = {}            # path -> data signature, filled by add_url()
 PREV_SITEMAP = set()    # paths of the previous build's sitemap (data/lastmod.json)
+INDEX_WATCH = {}        # T06: indexable pages now / before, files, redirects -> dist/data/index_watch.json (checked by the smoke test)
 GATE_ON = os.environ.get("LOUNAS_GATE") == "1"  # off until Branu approves publishing the gate (N25); then set in the workflow
 
 
@@ -377,7 +378,16 @@ def write_sitemap(out, root, today):
     for path, h in SITEMAP.items():
         prev = old.get(path)
         new[path] = prev if prev and prev[0] == h else [h, today]
-    json.dump(new, open(lp, "w"), ensure_ascii=False)
+    # T06 (09 E2, index watch): indexable pages fall by more than 10 % from the last published build -> the smoke test blocks the
+    # publish (data/index_watch.json) and this build does NOT replace the saved state, so the next run compares against the same
+    # published sitemap again (otherwise the drop would pass on the second try). A drop Branu has decided: LOUNAS_INDEX_DROP_OK=1.
+    blocked = (GATE_ON and len(old) >= 100 and len(new) < 0.9 * len(old) and os.environ.get("LOUNAS_INDEX_DROP_OK") != "1")
+    INDEX_WATCH.update({"indexable_prev": len(old), "indexable": len(new), "blocked": blocked,
+                        "lost_sample": sorted(set(old) - set(new))[:20] if blocked else []})
+    if blocked:
+        print(f"::error::index watch: indexable pages {len(old)} -> {len(new)} (more than -10 %), publish blocked", file=sys.stderr)
+    else:
+        json.dump(new, open(lp, "w"), ensure_ascii=False)
     sm = "".join(f"<url><loc>{DOMAIN}{u}</loc><lastmod>{new[u][1]}</lastmod></url>" for u in sorted(new))
     open(f"{out}/sitemap.xml", "w").write(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sm}</urlset>')
     return len(new)
@@ -1377,6 +1387,10 @@ def main(L, out, day, preview):
                     reds.append(f'{T[lg_]["venue"].format(s=old_s)} {T[lg_]["area"].format(s=k["dslug"])} 301')
     open(f"{out}/_redirects", "w").write("\n".join(reds) + "\n")
     print("redirects", len(reds), file=sys.stderr)
+    # T06: Cloudflare Pages takes at most 20 000 files and 2 000 static redirects (the rest are ignored -> old addresses 404)
+    INDEX_WATCH.update({"redirects": len(reds), "files": sum(len(fs) for _, _, fs in os.walk(out)) + 2})  # + _headers and this file
+    os.makedirs(f"{out}/data", exist_ok=True)
+    json.dump(INDEX_WATCH, open(f"{out}/data/index_watch.json", "w"), ensure_ascii=False)
     open(f"{out}/_headers", "w").write("https://:project.pages.dev/*\n  X-Robots-Tag: noindex\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex\n/data/*\n  Cache-Control: public, max-age=600\n/jako/*\n  Cache-Control: public, max-age=1800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n")
     print("pages", len(urls), file=sys.stderr)
 
