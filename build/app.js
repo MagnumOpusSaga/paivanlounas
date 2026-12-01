@@ -611,7 +611,9 @@
     main.classList.toggle("mapview", v === "map");
     document.querySelectorAll("[data-view]").forEach(function (b) {
       var bv = b.getAttribute("data-view");
-      b.classList.toggle("on", bv === v || (bv === "split" && v === "map"));
+      var on = bv === v || (bv === "split" && v === "map");
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");  // T13: a toggle a screen reader can tell on from off
     });
     if (bigBtn) bigBtn.textContent = mapEl.getAttribute(v === "map" ? "data-back" : "data-big");
     syncMode();

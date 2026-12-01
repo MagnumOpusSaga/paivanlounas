@@ -244,6 +244,28 @@ try:  # the watch itself: a 55 % drop blocks and keeps the saved state, a 5 % dr
 except Exception as e:
     check(False, f"index watch test crashed: {type(e).__name__}: {e}")
 
+# 1t. T13 (accessibility): a skip link to the main content on every page, named landmarks, a label on the phone search,
+# the phone rows named by their heading, no tablist without tabs
+_ax = []
+for _f in [os.path.join(DIST, "index.html"), os.path.join(DIST, "en", "index.html"), os.path.join(DIST, "lounas", "index.html"),
+           os.path.join(DIST, "tietoa", "index.html")] + sorted(_glob.glob(f"{DIST}/ravintola/*/index.html"))[:50] + sorted(_glob.glob(f"{DIST}/lounas/*/index.html"))[:20]:
+    if not os.path.exists(_f):
+        continue
+    _h = open(_f, encoding="utf-8").read()
+    _rel = os.path.relpath(_f, DIST)
+    if not (0 <= _h.find('<a class="skip" href="#sisalto">') < _h.find("<header")) or '<main id="sisalto" tabindex="-1"' not in _h:
+        _ax.append(_rel + ": skip link")
+    if _re.search(r"<nav(?![^>]*aria-label)", _h):
+        _ax.append(_rel + ": nav without a name")
+    if 'role="tablist"' in _h:
+        _ax.append(_rel + ": tablist")
+_hp = open(os.path.join(DIST, "index.html"), encoding="utf-8").read()
+if not _re.search(r'<input id="q2"[^>]*aria-label="[^"]+"', _hp):
+    _ax.append("index.html: #q2 without aria-label")
+if 'id="shRows" class="shrows" aria-labelledby="shTitle"' not in _hp:
+    _ax.append("index.html: #shRows not named")
+check(not _ax, f"accessibility basics: skip link, named navs, #q2 label, #shRows named, no tablist ({len(_ax)}: {_ax[:4]})")
+
 # 1l. city opening bar uses the cleaned denominator (T08, L-020 / Branu 30.11. Q4 = A): the old share fed itself (a place
 # with a list counted as a lunch place, Vantaa showed 42 % and meets_bar true while the cleaned share was ~9-14 %)
 _cj = json.load(open(os.path.join(DIST, "data", "cities.json")))
@@ -638,6 +660,20 @@ with sync_playwright() as p:
         check(pop == 1, f"desktop: a pick (three good ones) keeps its map popup open ({pop})")
     else:
         print("info desktop: three picks not shown at this point, pick popup not tested")
+    # T13 (accessibility): links in the open map popup readable in light and dark mode (Leaflet's own #0078a8 was 3.5:1 on the
+    # dark popup), and the map / list switch says which one is on (a role=tablist without tabs was an axe critical error)
+    _CR = """() => { const L = (c) => { const m = c.match(/[\\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+      const w = document.querySelector('.leaflet-popup-content-wrapper'); if (!w) return null; const bg = L(getComputedStyle(w).backgroundColor);
+      return Math.min(99, ...[...w.querySelectorAll('.leaflet-popup-content a')].map(a => { const c = L(getComputedStyle(a).color); return (Math.max(c, bg) + .05) / (Math.min(c, bg) + .05); })) }"""
+    _c_light = pg.evaluate(_CR)
+    pg.evaluate("document.documentElement.classList.add('dark')"); _c_dark = pg.evaluate(_CR); pg.evaluate("document.documentElement.classList.remove('dark')")
+    if _c_light is not None:
+        check(_c_light >= 4.5 and _c_dark >= 4.5, f"map popup links readable: contrast light {_c_light:.2f}, dark {_c_dark:.2f} (>= 4.5)")
+    pg.click('[data-view="list"]'); pg.wait_for_timeout(400)
+    _vp = pg.evaluate("[...document.querySelectorAll('[data-view]')].map(b=>b.getAttribute('data-view')+':'+b.getAttribute('aria-pressed'))")
+    pg.click('[data-view="split"]'); pg.wait_for_timeout(400)
+    check(_vp == ["split:false", "list:true"], f"map / list switch tells which view is on (aria-pressed {_vp})")
     check(not errs, f"desktop JS errors: {errs[:3]}")
 
     # N63 (1.12.): a 'Lähellä tänään' box opened the next morning (before the run) names its own day, not 'today'
