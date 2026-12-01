@@ -199,8 +199,10 @@ _iw_p = os.path.join(DIST, "data", "index_watch.json")
 _iw = json.load(open(_iw_p)) if os.path.exists(_iw_p) else {}
 _n_sm = len(_re.findall(r"<loc>", open(os.path.join(DIST, "sitemap.xml")).read()))
 check(_iw.get("indexable") == _n_sm, f"index watch: build reports the sitemap's {_n_sm} pages ({_iw.get('indexable')})")
-check(not _iw.get("blocked"), f"index watch: indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')}, not more than -10 % "
+check(not _iw.get("blocked"), f"index watch: indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')}, a code push may not drop more than 10 % "
       f"(LOUNAS_INDEX_DROP_OK=1 when Branu has decided the drop; lost e.g. {_iw.get('lost_sample', [])[:5]})")
+if _iw.get("drop") and not _iw.get("blocked"):
+    print(f"::warning::indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')} (more than -10 %) in a list run - published, check the gate (T06)")
 print(f"info indexable pages {_iw.get('indexable_prev')} -> {_iw.get('indexable')}, files {_iw.get('files')}, redirects {_iw.get('redirects')}")
 if os.environ.get("LOUNAS_GATE") == "1":
     _rb = open(os.path.join(DIST, "robots.txt")).read()
@@ -217,22 +219,28 @@ print(f"info files {_files}, redirects {_nred}")
 try:  # the watch itself: a 55 % drop blocks and keeps the saved state, a 5 % drop passes and is saved
     import tempfile as _tf2
     _res = []
-    for _keep, _ok_env in ((90, ""), (190, ""), (90, "1")):
+    for _keep, _ok_env, _mode in ((90, "", "block"), (190, "", "block"), (90, "1", "block"), (90, "", "")):
         with _tf2.TemporaryDirectory() as _td:
             os.makedirs(f"{_td}/data"); os.makedirs(f"{_td}/out")
             json.dump({f"/p{i}/": ["h", "2026-11-30"] for i in range(200)}, open(f"{_td}/data/lastmod.json", "w"))
             _g0, _s0, _e0 = _bs.GATE_ON, dict(_bs.SITEMAP), os.environ.get("LOUNAS_INDEX_DROP_OK")
             _bs.GATE_ON = True; _bs.SITEMAP.clear(); _bs.SITEMAP.update({f"/p{i}/": "h" for i in range(_keep)}); _bs.INDEX_WATCH.clear()
             os.environ["LOUNAS_INDEX_DROP_OK"] = _ok_env
+            _m0, _ev0 = os.environ.get("LOUNAS_INDEX_WATCH"), os.environ.pop("GITHUB_EVENT_NAME", None)
+            os.environ["LOUNAS_INDEX_WATCH"] = _mode
             with __import__("contextlib").redirect_stderr(__import__("io").StringIO()):  # no ::error:: annotation from the test itself
                 _bs.write_sitemap(f"{_td}/out", _td, "2026-12-01")
             _res.append((_bs.INDEX_WATCH.get("blocked"), len(json.load(open(f"{_td}/data/lastmod.json")))))
             _bs.GATE_ON = _g0; _bs.SITEMAP.clear(); _bs.SITEMAP.update(_s0)
+            os.environ.pop("LOUNAS_INDEX_WATCH", None) if _m0 is None else os.environ.__setitem__("LOUNAS_INDEX_WATCH", _m0)
+            if _ev0 is not None:
+                os.environ["GITHUB_EVENT_NAME"] = _ev0
             if _e0 is None:
                 os.environ.pop("LOUNAS_INDEX_DROP_OK", None)
             else:
                 os.environ["LOUNAS_INDEX_DROP_OK"] = _e0
-    check(_res == [(True, 200), (False, 190), (False, 90)], f"index watch blocks a > 10 % drop and keeps the saved sitemap ({_res})")
+    check(_res == [(True, 200), (False, 190), (False, 90), (False, 90)],
+          f"index watch: on a code push a > 10 % drop blocks and keeps the saved sitemap; 5 %, a decided drop and a list run pass ({_res})")
 except Exception as e:
     check(False, f"index watch test crashed: {type(e).__name__}: {e}")
 

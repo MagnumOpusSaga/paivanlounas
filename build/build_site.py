@@ -378,15 +378,20 @@ def write_sitemap(out, root, today):
     for path, h in SITEMAP.items():
         prev = old.get(path)
         new[path] = prev if prev and prev[0] == h else [h, today]
-    # T06 (09 E2, index watch): indexable pages fall by more than 10 % from the last published build -> the smoke test blocks the
-    # publish (data/index_watch.json) and this build does NOT replace the saved state, so the next run compares against the same
-    # published sitemap again (otherwise the drop would pass on the second try). A drop Branu has decided: LOUNAS_INDEX_DROP_OK=1.
-    blocked = (GATE_ON and len(old) >= 100 and len(new) < 0.9 * len(old) and os.environ.get("LOUNAS_INDEX_DROP_OK") != "1")
-    INDEX_WATCH.update({"indexable_prev": len(old), "indexable": len(new), "blocked": blocked,
-                        "lost_sample": sorted(set(old) - set(new))[:20] if blocked else []})
-    if blocked:
-        print(f"::error::index watch: indexable pages {len(old)} -> {len(new)} (more than -10 %), publish blocked", file=sys.stderr)
-    else:
+    # T06 (09 E2, index watch): indexable pages fall by more than 10 % from the last published build. On a code push (GitHub
+    # GITHUB_EVENT_NAME=push – where a bug that de-indexes pages comes from) the smoke test blocks the publish (data/index_watch.json)
+    # and this build does NOT replace the saved state, so the next push compares against the same published sitemap again. A list run
+    # (schedule / rescue) only warns: there a drop comes from the data (holidays: closed places, fewer lunches nearby) and blocking it
+    # would keep yesterday's lists online. A drop Branu has decided: LOUNAS_INDEX_DROP_OK=1. Local test: LOUNAS_INDEX_WATCH=block.
+    drop = GATE_ON and len(old) >= 100 and len(new) < 0.9 * len(old)
+    strict = os.environ.get("GITHUB_EVENT_NAME") == "push" or os.environ.get("LOUNAS_INDEX_WATCH") == "block"
+    blocked = drop and strict and os.environ.get("LOUNAS_INDEX_DROP_OK") != "1"
+    INDEX_WATCH.update({"indexable_prev": len(old), "indexable": len(new), "drop": drop, "blocked": blocked,
+                        "lost_sample": sorted(set(old) - set(new))[:20] if drop else []})
+    if drop:
+        print(f"::{'error' if blocked else 'warning'}::index watch: indexable pages {len(old)} -> {len(new)} (more than -10 %)"
+              + (", publish blocked" if blocked else ", list run published anyway"), file=sys.stderr)
+    if not blocked:
         json.dump(new, open(lp, "w"), ensure_ascii=False)
     sm = "".join(f"<url><loc>{DOMAIN}{u}</loc><lastmod>{new[u][1]}</lastmod></url>" for u in sorted(new))
     open(f"{out}/sitemap.xml", "w").write(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sm}</urlset>')
