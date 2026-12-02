@@ -523,7 +523,9 @@ TODAY_M = []
 
 def share_image(out, key, title, ds_, items, mp, url_path):
     """/jako/<key>.png – cheapest lunches of the day as a picture for WhatsApp / Instagram; None if not enough priced menus."""
-    rows = sorted([v for v in items if mp.get(v["slug"])], key=lambda v: mp[v["slug"]])[:6]
+    # 2.12.: same rule as the cheapest lists (K5): student restaurants have their own page – /jako/helsinki.png showed
+    # Food & Co TeaK and Arcada at student-level prices as "Halvimmat listoillamme tänään"
+    rows = sorted([v for v in items if mp.get(v["slug"]) and not (v.get("menu") or {}).get("stu")], key=lambda v: mp[v["slug"]])[:6]
     if len(rows) < 3:
         return None
     try:

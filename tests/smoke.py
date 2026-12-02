@@ -459,6 +459,20 @@ try:
     check(os.path.getsize(_png) > 1000, "share picture is drawn from a dish with line breaks")
 except Exception as e:
     check(False, f"share picture with a multi-line dish failed: {type(e).__name__}: {e}")
+try:  # 2.12.: the share picture follows the cheapest-list rule (K5) – no student restaurants
+    _sp2 = _iu.spec_from_file_location("_bs2", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "build_site.py"))
+    _bs2 = _iu.module_from_spec(_sp2); _sp2.loader.exec_module(_bs2)
+    _seen = []
+    _orig = _si.make
+    _si.make = lambda path, k, t, d, rows, u: _seen.extend(r[0] for r in rows)
+    _its = [{"slug": f"s{k}", "name": f"Stu{k}", "menu": {"stu": 1, "items": [{"d": ["Pastaa"]}]}} for k in range(3)] + \
+           [{"slug": f"n{k}", "name": f"Norm{k}", "menu": {"items": [{"d": ["Keittoa"]}]}} for k in range(3)]
+    _mp = {**{f"s{k}": 6.0 for k in range(3)}, **{f"n{k}": 12.0 + k for k in range(3)}}
+    _bs2.share_image(_tf.mkdtemp(), "x", "Helsinki", "ke 2.12.2026", _its, _mp, "/lounas/x/")
+    _si.make = _orig
+    check(_seen == ["Norm0", "Norm1", "Norm2"], f"share picture leaves out student restaurants ({_seen})")
+except Exception as e:
+    check(False, f"share picture student check failed: {type(e).__name__}: {e}")
 
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8799), functools.partial(Quiet, directory=DIST))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
