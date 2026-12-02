@@ -116,6 +116,11 @@ def lunch_price(m):
     return min(ps) if ps else None
 
 
+# T13 (axe heading-order, moderate): the topic pages went h1 -> h3 (restaurant names); a heading for the list, visible to
+# screen readers only, keeps the order h1 -> h2 -> h3 without changing the look
+TOPIC_LIST_H = {"fi": "Lounaslistat tänään", "en": "Today's lunch menus"}
+
+
 def entry_html(v, mp, t, lg, show_area=False):
     m = v["menu"]; o = (v["oiva"] or {}).get("grade")
     dishes = " · ".join(clean_dish(i["d"][0]) for i in m["items"][:4])
@@ -1320,7 +1325,7 @@ def main(L, out, day, preview):
               ents = "".join(entry_html(v, mp_g, t, lg, show_area=True) for v in items) or f'<p class="nomenu">{TP["empty"]}</p>'
               body = f"""<main class="content"><nav class="crumbs" aria-label="{t['crumbs']}"><a href="{t['home']}">{t['crumb_home']}</a> › {esc(TP[key]['h1'])}</nav>
   <h1>{esc(TP[key]['h1'])} {TP['today']}</h1><p class="lead">{lead}</p>
-  <div class="cols"><div class="maincol"><section class="sec">{ents}</section><p style="margin-top:22px">{TP[key]['outro']}</p></div>
+  <div class="cols"><div class="maincol"><section class="sec"><h2 class="sr">{TOPIC_LIST_H[lg]}</h2>{ents}</section><p style="margin-top:22px">{TP[key]['outro']}</p></div>
   <aside class="side">{share_box}<div class="box"><h2>{TP['more']}</h2><ul>{others_l}</ul></div><div class="box"><h2>{TP['areas']}</h2><ul>{areas_l}</ul></div>
   <div class="box"><a class="btn" href="{t['home']}">{t['show_map']}</a></div></aside></div></main>"""
               os.makedirs(f"{out}{path}", exist_ok=True)
