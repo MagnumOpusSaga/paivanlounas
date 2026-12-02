@@ -27,8 +27,9 @@ CITIES = {
         "addr_wfs": "PKS_osoiteluettelo", "addr_city": "Vantaa",
         "areas_wfs": "Seutukartta_aluejako_tilastoalue",
         "area_names": {},
-        # Aviapolis, airport, Tikkurila, Myyrmäki, Kivistö, Koivukylä
-        "hubs": [(60.3040, 24.9560), (60.3170, 24.9630), (60.2920, 25.0440), (60.2610, 24.8540), (60.3150, 24.8450),
+        # Aviapolis, airport, Tikkurila, Myyrmäki, Kivistö, Koivukylä. Aviapolis' point is the middle of its Äyritie lunch places
+        # (T08, 2.12.: the mean of the 5 registry places on Äyritie; the old point was 1.2 km north of them)
+        "hubs": [(60.2942, 24.9657), (60.3170, 24.9630), (60.2920, 25.0440), (60.2610, 24.8540), (60.3150, 24.8450),
                  (60.3230, 25.0610)],
         "center": (60.2934, 24.9700),
     },

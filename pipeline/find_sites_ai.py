@@ -3,7 +3,10 @@ Feedback 27.11.: around Esplanadi 314 places within 500 m, only 18 with a list �
 (e.g. Minne Champagne & Wine publishes its lunch, but the registry had no site). Domain guessing (find_websites.py)
 found what it could; this asks a search engine, then keeps only a page that shows the venue's street or postal code.
 
-Order: places search visitors landed on, then nearest to the lunch hubs (centre, Kamppi, Pasila, Ruoholahti, Kalasatama).
+Order (T20, L-017): places search visitors landed on, then Vantaa's lunch hubs (Vantaa first in the finder's queue), then
+lunch names and Oiva's canteens, then the rest near the lunch hubs (centre, Kamppi, Pasila, Ruoholahti, Kalasatama, …).
+Never queued: fast food, cafés, bars, care-home / school kitchens and the airport's airside places (pipeline/lunch_kind.py –
+the same rule as the city bar's cleaned denominator), unless a search visitor landed on the place's page.
 Each venue is asked once (data/sites_found.json, kept in the Actions cache; 'none' answers are retried after 30 days).
 Budget per day in dollars (env SITES_BUDGET, default 0.75 – Branu 27.11.: ok, may be raised if needed). Never uses competing lunch-list services.
 Usage: find_sites_ai.py <registry.json> <sites_found.json> [landed_raw.json]"""
@@ -11,16 +14,20 @@ import datetime, json, math, os, re, sys, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from find_websites import fetch, text_of, tokens, ascii_, SKIP_NAME, PARKED  # noqa: E402
+from lunch_kind import not_lunch_kind  # noqa: E402
 
 MODEL = os.environ.get("SITES_MODEL", "claude-haiku-5-5")
 LUNCH_NAME = re.compile(r"(?i)lounas|lunch|ruokala|henkilöstöravintola|henkilökuntaravintola|kotiruoka|buffet|lunchrestaurang")
 HUBS = [(60.1690, 24.9440), (60.1690, 24.9320), (60.1990, 24.9330), (60.1640, 24.9150), (60.1870, 24.9770), (60.1780, 24.9500)]
+VANTAA_HUBS = []
 try:  # lunch hubs of the other cities (pipeline/cities.py)
     from cities import CITIES
     for _c in CITIES.values():
         HUBS += _c.get("hubs", [])
+    VANTAA_HUBS = list(CITIES.get("vantaa", {}).get("hubs", []))
 except Exception:
     pass
+HUB_KM = 1.5
 COMPETITORS = re.compile(r"(?i)lounaat\.info|lounasaika|lounashaku|lounasinfo|ruokapaikkahaku|kanttiinit|lounari|tripadvisor|"
                          r"facebook\.com|instagram\.com|wolt\.com|foodora|google\.|myhelsinki|yelp|thefork|eat\.fi|fonecta|finder\.fi")
 PRICE_IN, PRICE_OUT, PRICE_SEARCH = 0.2 / 1e6, 1.0 / 1e6, 0.01  # $ per token (Haiku list price x2, to stay on the safe side) / per search
@@ -84,6 +91,39 @@ def verify(v, url):
     return final if has_name and has_addr else None
 
 
+def queue(reg, found, landed, today):
+    """The finder's queue for today, best first (T20, L-017; the budget stays 0.75 $/day).
+    tier 0: a page search visitors landed on (any kind – people looked for it)
+    tier 1: Vantaa, within 1.5 km of its lunch hubs (Aviapolis, Tikkurila, Myyrmäki …) – Vantaa first, its cleaned share is lowest
+    tier 2: the name says lunch (feedback 27.11.: "Lounas Kuusenkerkkä" in Konala, outside the hubs) or Oiva files it as a canteen
+    tier 3: anything else within 1.5 km of a lunch hub
+    Out: fast food, cafés, bars, care-home / daycare / school kitchens, the airport's airside places (lunch_kind.not_lunch_kind)."""
+    todo = []
+    for v in reg:
+        if v.get("website") or v.get("kind") == "chain" or not v.get("lat") or SKIP_NAME.search(v["name"]):
+            continue
+        f = found.get(v["id"])
+        if f and (f.get("status") == "ok" or (today - datetime.date.fromisoformat(f["checked"])).days < 30):
+            continue
+        d = min(km((v["lat"], v["lon"]), h) for h in HUBS)
+        slug = re.sub(r"[^a-z0-9]+", "-", ascii_(v["name"]).lower()).strip("-")
+        if slug[:40] in landed:
+            tier = 0
+        elif not_lunch_kind(v):
+            continue
+        elif v.get("city") == "vantaa" and VANTAA_HUBS and min(km((v["lat"], v["lon"]), h) for h in VANTAA_HUBS) <= HUB_KM:
+            tier = 1
+        elif LUNCH_NAME.search(v["name"]) or v.get("kind") == "Ruokalat":
+            tier = 2
+        elif d <= HUB_KM:
+            tier = 3
+        else:
+            continue
+        todo.append((tier, d, v))
+    todo.sort(key=lambda t: (t[0], t[1]))
+    return [v for _, _, v in todo]
+
+
 def main(reg_path, found_path, landed_path=None):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("find_sites_ai: no ANTHROPIC_API_KEY, skipping", file=sys.stderr)
@@ -105,23 +145,9 @@ def main(reg_path, found_path, landed_path=None):
         print("find_sites_ai: already ran today", flush=True)
         return
     found["_run"] = today.isoformat()  # once a day (the morning run), not again at 06.07 and 10.37
-    todo = []
-    for v in reg:
-        if v.get("website") or v.get("kind") == "chain" or not v.get("lat") or SKIP_NAME.search(v["name"]):
-            continue
-        f = found.get(v["id"])
-        if f and (f.get("status") == "ok" or (today - datetime.date.fromisoformat(f["checked"])).days < 30):
-            continue
-        d = min(km((v["lat"], v["lon"]), h) for h in HUBS)
-        slug = re.sub(r"[^a-z0-9]+", "-", ascii_(v["name"]).lower()).strip("-")
-        # tier 0: a page people landed on; 1: the name says it is a lunch place (feedback 27.11.: "Lounas Kuusenkerkkä"
-        # in Konala had its lunch list online but no website on file, and Konala is outside the hubs); 2: near the hubs
-        tier = 0 if slug[:40] in landed else 1 if LUNCH_NAME.search(v["name"]) else 2
-        todo.append((tier, d, v))
-    todo = [t for t in todo if t[0] <= 1 or t[1] <= 1.5]
-    todo.sort(key=lambda t: (t[0], t[1]))
+    todo = queue(reg, found, landed, today)
     spent, n_ok, n_tried = 0.0, 0, 0
-    for _, d, v in todo:
+    for v in todo:
         if spent >= budget:
             break
         ans, cost = ask(v)

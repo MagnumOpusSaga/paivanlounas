@@ -282,6 +282,34 @@ try:
 except NameError:
     check(False, "build_site.py not importable for the cleaned-denominator check")
 
+# 1u. T08 / T20 (L-017, 2.12.): the airport's airside places are out of the cleaned denominator and the website finder's queue;
+# the arrivals hall and Aviapolis' offices and hotels stay in. The finder spends its 0.75 $/day on Vantaa's lunch hubs first,
+# then lunch names and Oiva's canteens, and never on fast food, cafés, bars, care-home kitchens or airside places
+# (unless a search visitor landed on the place's page)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline"))
+import lunch_kind as _lk, find_sites_ai as _fs, datetime as _dt2
+_air = [(n, st, pc, _lk.airside({"name": n, "street": st, "postal": pc, "lat": la, "lon": lo})) for n, st, pc, la, lo, _ in (
+    ("Dinner District, portti 14", "Lentoasemantie 1", "01530", 0, 0, 1), ("Fazer Cafe", "Helsinki-Vantaa Lentoasema", "01530", 0, 0, 1),
+    ("Plaza Premium Lounge", "Lentäjäntie 3", "01530", 0, 0, 1), ("Two Tigers", "", "01530", 60.3164, 24.9618, 1),
+    ("Helsinki Market, saapuvien aula", "Lentoasemantie 1", "01530", 0, 0, 0), ("Ravintola Factory Airport", "Lentäjäntie 1", "01530", 0, 0, 0),
+    ("Cafe Koivikko", "", "", 60.3141, 24.9567, 0), ("Lounasravintola Pääraide", "Ratapihantie 11", "00520", 0, 0, 0))]
+_aw = [1, 1, 1, 1, 0, 0, 0, 0]
+check([int(x[3]) for x in _air] == _aw, f"airport airside places found, arrivals hall and Aviapolis stay in ({[x for x, w in zip(_air, _aw) if int(x[3]) != w]})")
+_q = [{"id": i, "name": n, "kind": k, "city": c, "lat": la, "lon": lo, "street": "x 1", "postal": pc} for i, (n, k, c, la, lo, pc) in enumerate((
+    ("Ravintola Kamppi Testi", "Kahvilat ja ravintolat", None, 60.1690, 24.9320, "00100"),       # 0 near a Helsinki hub -> tier 3
+    ("Lounas Konala Testi", "Kahvilat ja ravintolat", None, 60.2400, 24.8500, "00390"),          # 1 lunch name, far -> tier 2
+    ("Ravintola Tikkurila Testi", "Kahvilat ja ravintolat", "vantaa", 60.2925, 25.0440, "01300"),  # 2 Vantaa hub -> tier 1
+    ("Hesburger Testi", "fast_food", "vantaa", 60.2925, 25.0440, "01300"),                          # 3 fast food -> out
+    ("Kahvila Testi", "cafe", None, 60.1690, 24.9440, "00100"),                                      # 4 café -> out
+    ("Attendo Testikoti", "Ruokalat", None, 60.1690, 24.9440, "00100"),                              # 5 care home -> out
+    ("Pier Testi, portti 31", "Kahvilat ja ravintolat", "vantaa", 60.3172, 24.9633, "01530"),       # 6 airside -> out
+    ("Henkilöstöravintola Testi", "Ruokalat", None, 60.2600, 24.9000, "00700"),                      # 7 Oiva canteen, far -> tier 2
+    ("Ravintola Kaukana Testi", "Kahvilat ja ravintolat", None, 60.2600, 24.9000, "00700"),          # 8 far, no lunch name -> out
+    ("Kahvila Laskeutui", "cafe", None, 60.1690, 24.9440, "00100")))]                               # 9 café, but visitors landed -> tier 0
+_order = [v["id"] for v in _fs.queue(_q, {}, {"kahvila-laskeutui"}, _dt2.date(2026, 12, 3))]
+check(_order[:2] == [9, 2] and set(_order[2:4]) == {1, 7} and _order[4:] == [0],
+      f"website finder queue: landed, Vantaa hubs, lunch names / canteens, near hubs; no fast food, cafés, care, airside ({_order})")
+
 # 1i. every open city has its cheapest / vegetarian / buffet pages, indexable and about that city only (Espoo 28.11.)
 _sm = open(os.path.join(DIST, "sitemap.xml")).read()
 for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
