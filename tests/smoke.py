@@ -265,6 +265,18 @@ if not _re.search(r'<input id="q2"[^>]*aria-label="[^"]+"', _hp):
 if 'id="shRows" class="shrows" aria-labelledby="shTitle"' not in _hp:
     _ax.append("index.html: #shRows not named")
 check(not _ax, f"accessibility basics: skip link, named navs, #q2 label, #shRows named, no tablist ({len(_ax)}: {_ax[:4]})")
+# T13 rest (2.12.): no page skips a heading level in its main content (the 12 topic pages went h1 -> h3, axe heading-order)
+_hs = []
+for _r, _ds, _fs in os.walk(DIST):
+    for _f in _fs:
+        if _f.endswith(".html"):
+            _h = open(os.path.join(_r, _f), encoding="utf-8").read()
+            _lv, _pv = [int(x) for x in _re.findall(r"<h([1-6])\b", _h[max(_h.find("<main"), 0):])], 0
+            for _x in _lv:
+                if _x > _pv + 1:
+                    _hs.append(os.path.relpath(os.path.join(_r, _f), DIST)); break
+                _pv = _x
+check(not _hs, f"headings never skip a level in the main content ({len(_hs)}: {_hs[:3]})")
 
 # 1l. city opening bar uses the cleaned denominator (T08, L-020 / Branu 30.11. Q4 = A): the old share fed itself (a place
 # with a list counted as a lunch place, Vantaa showed 42 % and meets_bar true while the cleaned share was ~9-14 %)
