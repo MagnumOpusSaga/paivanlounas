@@ -29,6 +29,9 @@ def _font(kind, size):
 
 
 def _fit(d, text, font, maxw):
+    # 2.12.: some chain menus (Compass in Espoo, e.g. Arvo) put a whole plate in one row with line breaks – Pillow can't
+    # measure multiline text, so /jako/espoo.png and the Espoo share buttons were missing
+    text = " ".join(str(text).split())
     if d.textlength(text, font=font) <= maxw:
         return text
     while text and d.textlength(text + "…", font=font) > maxw:
@@ -54,6 +57,7 @@ def make(path, kicker, title, date_txt, rows, url_txt):
     nf, df, pf = _font("bold", 40), _font("reg", 30), _font("disp", 52)
     for name, dish, price in rows[:5]:
         d.line((72, y, W - 72, y), fill=LINE, width=3)
+        price = " ".join(str(price).split())
         pw = d.textlength(price, font=pf)
         d.text((W - 72 - pw, y + 30), price, font=pf, fill=P)
         d.text((72, y + 26), _fit(d, name, nf, W - 200 - pw), font=nf, fill=INK)
@@ -62,6 +66,7 @@ def make(path, kicker, title, date_txt, rows, url_txt):
     d.line((72, y, W - 72, y), fill=LINE, width=3)
     d.rounded_rectangle((72, H - 170, W - 72, H - 72), radius=26, fill=TINT)
     uf = _font("bold", 36)
+    url_txt = " ".join(str(url_txt).split())
     uw = d.textlength(url_txt, font=uf)
     d.text(((W - uw) / 2, H - 143), url_txt, font=uf, fill=P)
     im.save(path, optimize=True)

@@ -447,6 +447,19 @@ try:
 except Exception as e:
     check(False, f"T05 run-does-not-crash test crashed: {type(e).__name__}: {e}")
 
+# 2.12.: share pictures survive dishes with line breaks (Espoo's Compass rows "Lihapullia\nAurinkokuivattua …" made Pillow
+# raise "can't measure length of multiline text" -> no /jako/espoo.png, no share buttons on the Espoo pages)
+try:
+    import tempfile as _tf
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build"))
+    import share_img as _si
+    _png = os.path.join(_tf.mkdtemp(), "x.png")
+    _si.make(_png, "Halvimmat listoillamme tänään", "Espoo\n", "keskiviikko 2.12.2026",
+             [("Arvo", "Lihapullia\nAurinkokuivattua tomaattikastiketta\nPaahdettua yrttiperunaa", "13,70 €")] * 3, "paivanlounas.fi/lounas/espoo/")
+    check(os.path.getsize(_png) > 1000, "share picture is drawn from a dish with line breaks")
+except Exception as e:
+    check(False, f"share picture with a multi-line dish failed: {type(e).__name__}: {e}")
+
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8799), functools.partial(Quiet, directory=DIST))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:8799"
@@ -455,6 +468,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
 
     def page(**kw):
+        # 2.12.: the site's day logic is Helsinki time (its users' clocks). A browser in the runner's UTC broke a list run that
+        # GitHub started at 00.30 Finnish time: the build time 22.53 UTC read as "yesterday" -> "listat haettu … päivitys tulossa"
+        kw.setdefault("timezone_id", "Europe/Helsinki")
         c = b.new_context(**kw)
         pg = c.new_page()
         errs = []
@@ -565,6 +581,16 @@ with sync_playwright() as p:
         else:
             check("maanantaina" not in _w["t"] and not _w["n"], f"on the list day no weekend notice ({_w['t']!r})")
         check(not errs, f"weekend check JS errors: {errs[:3]}")
+    # 2.12.: a run that finishes just after midnight Finnish time (22.53 UTC the day before) is today's update, not yesterday's
+    _wk_mid = dict(_wkd, at=(_dt.date.fromisoformat(_wkd["date"]) - _dt.timedelta(days=1)).isoformat() + "T22:53:00Z")
+    pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                    geolocation={"latitude": 60.1699, "longitude": 24.9384}, permissions=["geolocation"])
+    pg.route("**/data/week.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_wk_mid)))
+    pg.add_init_script(_fake_now % _wkd["date"])
+    pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(4000)
+    _m = pg.evaluate("({n:(document.querySelector('#shRows .stn')||{}).textContent||'',d:document.getElementById('dlabel').textContent})")
+    check(not _m["n"] and "0.53" in _m["d"] and "tulossa" not in _m["d"], f"run finished 00.53 Finnish time counts as today's update ({_m})")
+    check(not errs, f"midnight run check JS errors: {errs[:3]}")
     # Nosto: a paid promo is always labelled "Mainos" with the name, at most 2 per area, and the map is not covered
     _wk2 = json.load(open(os.path.join(DIST, "data", "week.json")))
     _near = sorted((v for v in _wk2["venues"] if v.get("ms")), key=lambda v: (v["y"] - 60.1685) ** 2 + ((v["x"] - 24.932) * 0.5) ** 2)[:3]
