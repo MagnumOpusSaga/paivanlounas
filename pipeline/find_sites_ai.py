@@ -20,10 +20,10 @@ MODEL = os.environ.get("SITES_MODEL", "claude-haiku-5-5")
 LUNCH_NAME = re.compile(r"(?i)lounas|lunch|ruokala|henkilöstöravintola|henkilökuntaravintola|kotiruoka|buffet|lunchrestaurang")
 HUBS = [(60.1690, 24.9440), (60.1690, 24.9320), (60.1990, 24.9330), (60.1640, 24.9150), (60.1870, 24.9770), (60.1780, 24.9500)]
 VANTAA_HUBS = []
-try:  # lunch hubs of the other cities (pipeline/cities.py)
+try:  # lunch hubs of every city (pipeline/cities.py; Helsinki's are the six above)
     from cities import CITIES
     for _c in CITIES.values():
-        HUBS += _c.get("hubs", [])
+        HUBS += [h for h in _c.get("hubs", []) if h not in HUBS]
     VANTAA_HUBS = list(CITIES.get("vantaa", {}).get("hubs", []))
 except Exception:
     pass

@@ -310,6 +310,45 @@ _order = [v["id"] for v in _fs.queue(_q, {}, {"kahvila-laskeutui"}, _dt2.date(20
 check(_order[:2] == [9, 2] and set(_order[2:4]) == {1, 7} and _order[4:] == [0],
       f"website finder queue: landed, Vantaa hubs, lunch names / canteens, near hubs; no fast food, cafés, care, airside ({_order})")
 
+# 1v. T09 (03 E4, L-009): cities.json carries each city's opening gate – measured only. Green needs the automatic items AND the
+# four hand checks, so no build can turn a city green by itself; the day counts match week.json; 24.12.–6.1. is not measured
+_wkc = {}
+for v in json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]:
+    for d, m in (v.get("ms") or {}).items():
+        if m and m.get("items"):
+            _wkc[(v.get("c") or "helsinki", d)] = _wkc.get((v.get("c") or "helsinki", d), 0) + 1
+from cities import CITIES as _CI
+_gb = []
+for k, c in _cj["cities"].items():
+    g = c.get("gate") or {}
+    a_ = g.get("auto") or {}
+    if set(a_) != {"share_5_days", "postal_map", "no_duplicates", "areas_named"} or g.get("green") is not False \
+            or g.get("auto_ok") != all(x["ok"] for x in a_.values()) or set(g.get("manual") or {}) != {"denominator_ok", "spot_check", "costs_ok", "branu_phone"} \
+            or any(x["ok"] for x in g["manual"].values()) or len(g.get("hubs_1km") or []) != len(_CI[k].get("hubs", [])) \
+            or any(x["lists"] != _wkc.get((k, d), 0) for d, x in g["days"].items()) \
+            or a_["share_5_days"]["ok"] != (a_["share_5_days"]["days_ok"] >= 5 and not g["paused"]):
+        _gb.append(k)
+check(not _gb, f"cities.json: every city has its opening gate (auto items, 4 hand checks open, hubs, days match week.json) ({_gb})")
+try:
+    def _gv(i, lists, nm="Ravintola Testi"):
+        return {"name": f"{nm} {i}", "kind": "Kahvilat ja ravintolat", "city": "vantaa", "postal": "01300", "district": "Tikkurila",
+                "lat": 60.29 + i * 0.01, "lon": 25.04, "menu": None, "ms": {d: {"items": [{"t": "", "d": ["Keitto"]}]} for d in lists}}
+    def _gt(days, show, n_list=20, n_none=30):
+        cs = {"vantaa": {}}
+        vs = [_gv(i, days) for i in range(n_list)] + [_gv(100 + i, []) for i in range(n_none)]
+        _bs.city_gate(cs, vs, days, show)
+        return cs["vantaa"]["gate"]
+    _wk1 = ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15"]
+    _xm = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]
+    _r = [_gt(_wk1, "2027-01-15")["auto"]["share_5_days"]["ok"],                     # 20/50 = 40 % on 5 days -> ok
+          _gt(_wk1, "2027-01-13")["auto"]["share_5_days"]["ok"],                     # only 3 days measured -> not yet
+          _gt(_wk1, "2027-01-15", n_list=10, n_none=20)["auto"]["share_5_days"]["ok"],  # 33 % but 10 lists/day -> no
+          _gt(_wk1, "2027-01-15", n_list=20, n_none=70)["auto"]["share_5_days"]["ok"],  # 22 % -> no
+          _gt(_xm, "2027-01-01")["paused"], _gt(_wk1, "2027-01-15")["green"]]
+    check(_r == [True, False, False, False, True, False], f"city gate: 5 weekdays ≥ 25 % and ≥ 15 lists, paused over Christmas, never green by itself ({_r})")
+except (NameError, AttributeError) as e:
+    check(False, f"build_site.city_gate not testable ({e})")
+
 # 1i. every open city has its cheapest / vegetarian / buffet pages, indexable and about that city only (Espoo 28.11.)
 _sm = open(os.path.join(DIST, "sitemap.xml")).read()
 for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):

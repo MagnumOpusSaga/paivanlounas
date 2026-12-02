@@ -684,6 +684,67 @@ def datestr(d, lg):
     return f"{T[lg]['wd'][dt.weekday()]} {dt.day}.{dt.month}.{dt.year}" if lg == "fi" else f"{T[lg]['wd'][dt.weekday()]} {dt.day}.{dt.month}.{dt.year}"
 
 
+GATE_BAR, GATE_MIN_LISTS, GATE_DAYS, HUB_KM = 25, 15, 5, 1.0
+GATE_MANUAL = {"denominator_ok": "nimittäjä luotettava (Branu / 02)", "spot_check": "pistokoe ≥ 9/10 listaa oikein",
+               "costs_ok": "kulut kaupungin katon sisällä", "branu_phone": "Branu on katsonut kaupungin puhelimella"}
+
+
+def city_gate(cstat, venues, days, show_day):
+    """T09 (03 E4, L-009): the opening gate of each city, written into cities.json next to the bar. Measures only – opening a
+    city stays Branu's word ("avaa <kaupunki>"), and green needs the four hand checks too (GATE_MANUAL, filled in by hand).
+    Automatic items: 1) the cleaned share ≥ 25 % on each of 5 weekdays, 2) ≥ 15 lists on each of them, 3) the postal code and
+    the map agree (no place under a city its postal code does not belong to), 4) no duplicate places, 5) every place sits in
+    a named area. Days are this week's weekdays up to today (a list carried over from Monday counts on Monday only);
+    24.12.–6.1. is not measured (closed lunch places, L-010). Also: lists within 1 km of each lunch hub (keskittymä, 02)."""
+    def kmd(a, b):
+        return math.hypot((a[0] - b[0]) * 111.32, (a[1] - b[1]) * 111.32 * math.cos(math.radians(a[0])))
+    sd = datetime.date.fromisoformat(show_day)
+    paused = (sd.month == 12 and sd.day >= 24) or (sd.month == 1 and sd.day <= 6)
+    wdays = [d for d in days if d <= show_day and datetime.date.fromisoformat(d).weekday() < 5]
+    nm = lambda n: re.sub(r"[^a-z0-9åäö]+", "", (n or "").lower())
+    by_city, cnt_ = {}, {}
+    for v in venues:
+        by_city.setdefault(v["city"], []).append(v)
+        cnt_[nm(v["name"])] = cnt_.get(nm(v["name"]), 0) + 1  # a chain counts across cities (same rule as the merge and smoke 1j)
+    for ck, c_ in cstat.items():
+        vs = by_city.get(ck, [])
+        has_list = lambda v: any(m and m.get("items") for m in v["ms"].values())
+        clean = [v for v in vs if has_list(v) or not not_lunch_kind(v)]
+        per_day = {}
+        for d in wdays:
+            n_ = sum(1 for v in vs if (v["ms"].get(d) or {}).get("items"))
+            per_day[d] = {"lists": n_, "share_clean_pct": round(100 * n_ / len(clean), 1) if clean else 0}
+        ok_days = [d for d in wdays if per_day[d]["share_clean_pct"] >= GATE_BAR and per_day[d]["lists"] >= GATE_MIN_LISTS]
+        postal_other = [v["name"] for v in vs if city_of_postal(v.get("postal")) not in (None, ck)]
+        postal_outside = [v["name"] for v in vs if (v.get("postal") or "").strip() and city_of_postal(v.get("postal")) is None]
+        no_area = [v["name"] for v in vs if not v.get("district")]
+        grp, dups = {}, []
+        for v in vs:
+            grp.setdefault(nm(v["name"]), []).append(v)
+        for n_, g_ in grp.items():
+            for i in range(len(g_)):
+                for j in range(i + 1, len(g_)):
+                    if kmd((g_[i]["lat"], g_[i]["lon"]), (g_[j]["lat"], g_[j]["lon"])) * 1000 <= (50 if cnt_[n_] >= 3 else 250):
+                        dups.append(g_[i]["name"])
+        auto = {
+            "share_5_days": {"ok": len(ok_days) >= GATE_DAYS and not paused, "days_ok": len(ok_days), "days_measured": len(wdays),
+                             "need": f"{GATE_DAYS} weekdays with ≥ {GATE_BAR} % (cleaned) and ≥ {GATE_MIN_LISTS} lists"},
+            "postal_map": {"ok": not postal_other and not postal_outside, "postal_other_city": len(postal_other),
+                           "postal_outside_cover": len(postal_outside), "sample": (postal_other + postal_outside)[:5]},
+            "no_duplicates": {"ok": not dups, "n": len(dups), "sample": dups[:5]},
+            "areas_named": {"ok": not no_area, "places_without_area": len(no_area), "sample": no_area[:5]},
+        }
+        hubs = []
+        cc = CITIES.get(ck, {})
+        for (hy, hx), hn in zip(cc.get("hubs", []), cc.get("hub_names", [])):
+            near = [v for v in clean if kmd((hy, hx), (v["lat"], v["lon"])) <= HUB_KM]
+            nw = sum(1 for v in near if has_list(v))
+            hubs.append({"name": hn, "places": len(near), "lists_week": nw, "lists_today": sum(1 for v in near if v["menu"]),
+                         "share_clean_pct": round(100 * nw / len(near), 1) if near else 0})
+        c_["gate"] = {"green": False, "auto_ok": all(a["ok"] for a in auto.values()), "paused": paused, "days": per_day,
+                      "auto": auto, "manual": {k: {"ok": None, "what": w} for k, w in GATE_MANUAL.items()}, "hubs_1km": hubs}
+
+
 def main(L, out, day, preview):
     os.makedirs(out, exist_ok=True)
     days = week_days(day)
@@ -1343,15 +1404,24 @@ def main(L, out, day, preview):
         c_["share_clean_pct"] = round(100 * c_["lists_week"] / c_["clean_places"], 1) if c_["clean_places"] else 0
         c_["meets_bar_old"] = c_["share_pct"] >= 25
         c_["meets_bar"] = c_["share_clean_pct"] >= 25
+    city_gate(CSTAT, venues, days, show_day)  # T09: the opening gate report (measures only; green also needs 4 hand checks)
     os.makedirs(f"{out}/data", exist_ok=True)
     json.dump({"date": show_day, "bar_pct": 25, "bar_basis": "share_clean_pct = lists_week / clean_places (L-020)",
                "clean_rule": "all places except fast food, cafés, bars, institution kitchens (care homes, daycare, schools) and the airport's airside places; a place with a list this week always counts",
                "bar_applies_to": "new openings only; Helsinki and Espoo stay open either way (L-020)",
+               "gate_rule": f"03 E4 / L-009: green = {GATE_DAYS} weekdays with cleaned share ≥ {GATE_BAR} % and ≥ {GATE_MIN_LISTS} lists, "
+                            "postal code and map agree, 0 duplicates, every place in a named area, AND the 4 hand checks; "
+                            "only then the question 'avaa <kaupunki>?' goes to Branu. Not measured 24.12.–6.1.",
                "cities": CSTAT}, open(f"{out}/data/cities.json", "w"), ensure_ascii=False, indent=1)
     for k_, c_ in CSTAT.items():
         print(f"city {k_}: places {c_['places']}, weekday-lunch {c_['lunch_places']}, with list this week {c_['lunch_places_with_list']} "
               f"({c_['share_pct']} %), cleaned {c_['lists_week']}/{c_['clean_places']} = {c_['share_clean_pct']} % (out {c_['clean_out']}), "
               f"today {c_['lists_today']}, pages if open {c_['pages_if_open']}, open {c_['open']}", file=sys.stderr)
+        g_ = c_["gate"]
+        print(f"city gate {k_}: auto {'ok' if g_['auto_ok'] else 'not yet'} ("
+              + ", ".join(f"{a}={'ok' if x['ok'] else 'no'}" for a, x in g_["auto"].items())
+              + f"), days {[(d[5:], x['lists'], x['share_clean_pct']) for d, x in g_['days'].items()]}, hubs 1 km "
+              + ", ".join(f"{h['name']} {h['lists_week']}/{h['places']}" for h in g_["hubs_1km"]), file=sys.stderr)
     built = sum(1 for _, _, fs in os.walk(out) for f in fs if f == "index.html")
     print(f"index gate: {n_sm} of {built} pages indexable (sitemap), {built - n_sm} noindex", file=sys.stderr)
     # old restaurant addresses (before duplicate merging) keep working: 301 to the restaurant's page now

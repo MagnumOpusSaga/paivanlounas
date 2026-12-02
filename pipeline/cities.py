@@ -5,7 +5,11 @@ pipeline/build_city.py into data/registry_<key>.json + data/areas_<key>.json.
 name_in: "Lounas Espoossa", name_gen: "Espoon lounaslistat"."""
 
 CITIES = {
-    "helsinki": {"name": "Helsinki", "name_in": "Helsingissä", "name_gen": "Helsingin", "kunta": "091"},
+    "helsinki": {"name": "Helsinki", "name_in": "Helsingissä", "name_gen": "Helsingin", "kunta": "091",
+                 # lunch hubs (the website finder's first ring; the city gate report counts lists within 1 km of each – T09)
+                 "hubs": [(60.1690, 24.9440), (60.1690, 24.9320), (60.1990, 24.9330), (60.1640, 24.9150), (60.1870, 24.9770),
+                          (60.1780, 24.9500)],
+                 "hub_names": ["Keskusta", "Kamppi", "Pasila", "Ruoholahti", "Kalasatama", "Hakaniemi"]},
     "espoo": {
         "name": "Espoo", "name_in": "Espoossa", "name_gen": "Espoon", "kunta": "049",
         "postal": [f"02{n:03d}" for n in range(100, 1000, 10)],
@@ -18,6 +22,7 @@ CITIES = {
         # lunch hubs (offices, campuses) – the website finder looks near these first
         "hubs": [(60.1765, 24.8290), (60.1860, 24.8270), (60.1755, 24.8050), (60.2190, 24.8130), (60.2050, 24.6560),
                  (60.1600, 24.7380), (60.1545, 24.6560)],
+        "hub_names": ["Keilaniemi", "Otaniemi", "Tapiola", "Leppävaara", "Espoon keskus", "Matinkylä", "Espoonlahti"],
         "center": (60.1990, 24.7760),
     },
     # Vantaa and Kauniainen (Branu 28.11.: "laajennetaan joka päivä", capital region first) – on the map, noindex until "avaa <kaupunki>"
@@ -31,6 +36,7 @@ CITIES = {
         # (T08, 2.12.: the mean of the 5 registry places on Äyritie; the old point was 1.2 km north of them)
         "hubs": [(60.2942, 24.9657), (60.3170, 24.9630), (60.2920, 25.0440), (60.2610, 24.8540), (60.3150, 24.8450),
                  (60.3230, 25.0610)],
+        "hub_names": ["Aviapolis", "Lentoasema", "Tikkurila", "Myyrmäki", "Kivistö", "Koivukylä"],
         "center": (60.2934, 24.9700),
     },
     "kauniainen": {
@@ -40,6 +46,7 @@ CITIES = {
         "areas_wfs": "Seutukartta_aluejako_tilastoalue",
         "area_names": {},
         "hubs": [(60.2110, 24.7290)],
+        "hub_names": ["Kauniainen"],
         "center": (60.2110, 24.7290),
     },
 }
