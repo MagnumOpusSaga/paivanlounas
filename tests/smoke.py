@@ -584,7 +584,7 @@ try:
           and _bs3.lunch_price({"items": _it}) == 13.9, f"Raflaamo: every price belongs to its own dish, member prices left out ({_pairs})")
     # the map and lists (app.js minPrice) give the same price as the built pages (lunch_price) for every list this week
     _mjs = _re.search(r"  var SIDE = .*?\n  function minPrice\(v\) \{.*?\n  \}\n", js, _re.S)
-    _fjs = _re.search(r"  function firstDish\(v\) \{.*?\n  \}\n", js, _re.S)
+    _fjs = _re.search(r"  function pricedIdx\(v\) \{.*?\n  function firstDish\(v\) \{[^\n]*\n", js, _re.S)
     _rows = [(v["i"], d, _bs3.lunch_price(m), (_bs3.priced_first(m["items"], _bs3.lunch_price(m)) or [{"d": [""]}])[0]["d"][0])
              for v in wk["venues"] for d, m in (v.get("ms") or {}).items() if m]
     json.dump({"v": wk["venues"], "rows": _rows}, open("/tmp/_smoke_prices.json", "w"))

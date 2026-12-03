@@ -152,13 +152,14 @@
     }
     return -1;
   }
-  function dishLine(v) {  // the dish in the chosen category first, then the rest
+  function dishLine(v) {  // the dish in the chosen category first (without a category: the dish with the shown price), then the rest
     var m = M(v); if (!m) return "";
     var h = catHit(v), ds = m.items.map(function (i, k) {
       var d = i.d[0];
       if (k === h && state.cat !== "veg") for (var j = 0; j < i.d.length; j++) if (CAT[state.cat].test(i.d[j])) { d = i.d[j]; break; }
       return clean(d);
     });
+    if (!state.cat) h = pricedIdx(v);
     if (h > 0) ds = [ds[h]].concat(ds.slice(0, h), ds.slice(h + 1));
     return ds.slice(0, 3).join(" · ");
   }
@@ -177,14 +178,14 @@
   function decapJs(t) { var L = t.replace(/[^A-Za-zÅÄÖåäö]/g, ""); if (L.length < 8 || L.replace(/[^A-ZÅÄÖ]/g, "").length < L.length * 0.7) return t; t = t.toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); }
   function clean(d) { return decapJs(String(d || "")).replace(/^\s*(?:henkilökunta|henkilöstö|opiskelijat?|staff|students?)(?:\s*(?:&|ja|and|\/)\s*(?:henkilökunta|henkilöstö|opiskelijat?|staff|students?))*\s*:\s*/i, "").replace(/\s*\((?:[A-Za-z]{1,4}(?:[\s,+*\/]+|(?=\))))+\)/g, "").replace(/\s+(?:VL|VE|VEG|L|G|M|K|V|\*)(?:\s*[,\/]\s*(?:VL|VE|VEG|L|G|M|K|V|\*))+(?=\s|$)/g, "").replace(/[\s,;·]+$/, ""); }
   // N73 (3.12.): without a category, the dish shown next to the price is the dish with that price (same as priced_first() in build_site.py)
-  function firstDish(v) {
-    var m = M(v); if (!m) return ""; var h = state.cat ? catHit(v) : 0;
-    if (!(h > 0) && m.items[0] && m.items[0].p) {
-      var p = minPrice(v);
-      if (p && m.items[0].p !== p) { for (var k = 0; k < m.items.length; k++) if (m.items[k].p === p) { h = k; break; } }
-    }
-    var it = m.items[h > 0 ? h : 0]; return it ? clean(it.d[0]) : "";
+  function pricedIdx(v) {  // index of the dish with the shown price, when the first dish has another price of its own
+    var m = M(v); if (!m || !m.items[0] || !m.items[0].p) return 0;
+    var p = minPrice(v); if (!p || m.items[0].p === p) return 0;
+    for (var k = 0; k < m.items.length; k++) if (m.items[k].p === p) return k;
+    return 0;
   }
+  function shownIdx(v) { var h = state.cat ? catHit(v) : pricedIdx(v); return h > 0 ? h : 0; }
+  function firstDish(v) { var m = M(v); if (!m) return ""; var it = m.items[shownIdx(v)]; return it ? clean(it.d[0]) : ""; }
   function ppLink(v) { return S.pp + "?lat=" + v.y + "&lon=" + v.x + "&q=" + encodeURIComponent(v.n) + "&dur=60"; }
   function routeLink(v) { return "https://www.google.com/maps/dir/?api=1&destination=" + v.y + "," + v.x; }
 
@@ -540,7 +541,7 @@
     var LL = list.slice(0, 30); state.cards = LL;
     if (!LL.length) { cardsEl.innerHTML = '<p class="cempty">' + S.none + "</p>"; $("cardPos").textContent = ""; return; }
     cardsEl.innerHTML = LL.map(function (v, k) {
-      var m = M(v), more = m && m.items.length > 1 ? m.items.slice(1, 3).map(function (i) { return clean(i.d[0]); }).join(" · ") : "";
+      var m = M(v), sh = shownIdx(v), more = m && m.items.length > 1 ? m.items.filter(function (i, k) { return k !== sh; }).slice(0, 2).map(function (i) { return clean(i.d[0]); }).join(" · ") : "";
       return '<article class="card" data-i="' + esc(v.i) + '"><p class="c1">' + walkTxt(v) + (timeTxt(v) ? " · " + timeTxt(v) : "") + "</p>" +
         '<h3 class="c2">' + esc(firstDish(v) || v.n) + "</h3>" +
         '<p class="c3"><button type="button" class="fav' + (isFav(v.i) ? " on" : "") + '" data-fav="' + esc(v.i) + '" aria-label="' + (isFav(v.i) ? S.unfav : S.fav) + '">' + STAR + "</button>" + esc(v.n) + (isStu(v) ? ' <span class="stut">' + S.stuTag + "</span>" : "") + "</p>" +
