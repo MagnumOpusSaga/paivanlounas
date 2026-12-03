@@ -302,9 +302,20 @@ def main(inp, days, out):
         json.dump({"date": d, "model": MODEL, "results": per_day[d]}, open(out.replace("{day}", d), "w"), ensure_ascii=False, indent=1)
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
     print(f"ai_reader: {json.dumps(stats)} tokens in {tin} out {tout} ≈ ${cost:.3f}", file=sys.stderr)
+    spend("reader", cost)
     with open(os.path.join(os.path.dirname(out) or ".", "ai_stats.json"), "w") as f:
         json.dump({"stats": stats, "errors": dict(errs.most_common(5)), "tokens_in": tin, "tokens_out": tout, "usd": round(cost, 4),
                    "at": datetime.datetime.utcnow().isoformat() + "Z"}, f)
+
+
+def spend(part, usd):
+    """T04: every run's spend into the day's ledger (pipeline/ai_spend.py); never stops the run."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ai_spend
+        ai_spend.add(part, usd)
+    except Exception as e:
+        print("ai spend not recorded:", e, file=sys.stderr)
 
 
 if __name__ == "__main__":

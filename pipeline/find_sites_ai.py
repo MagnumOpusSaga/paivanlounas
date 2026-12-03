@@ -164,6 +164,11 @@ def main(reg_path, found_path, landed_path=None):
         found[v["id"]] = rec
         json.dump(found, open(found_path, "w"), ensure_ascii=False, indent=0)
     print(f"find_sites_ai: tried {n_tried}, found {n_ok}, spent ${spent:.3f}, left {max(0, len(todo) - n_tried)}", flush=True)
+    try:  # T04: into the day's AI ledger (never stops the run)
+        from ai_spend import add as _add
+        _add("sites", spent)
+    except Exception as e:
+        print("ai spend not recorded:", e, flush=True)
 
 
 if __name__ == "__main__":
