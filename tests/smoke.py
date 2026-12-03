@@ -553,6 +553,47 @@ try:  # 2.12.: the share picture follows the cheapest-list rule (K5) – no stud
 except Exception as e:
     check(False, f"share picture student check failed: {type(e).__name__}: {e}")
 
+# N73 (3.12.): the cheapest lists showed a starter or dessert as the lunch price (Fisken på Disken 5,00 € = ice cream next to
+# oysters, Vltava 6,50 € = blueberry pie: Raflaamo's whole list got the lowest price on the page, Trattorio il Faro 6,50 € = meze)
+try:
+    _sp3 = _iu.spec_from_file_location("_bs3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "build_site.py"))
+    _bs3 = _iu.module_from_spec(_sp3); _sp3.loader.exec_module(_bs3)
+    _m = lambda *ps: {"items": [{"t": t, "d": [d], "p": p} for t, d, p in ps]}
+    _cases = [
+        ("Fisken på Disken", _m(("", "Osterit (3 kpl päivän ostereita)", 14.0), ("", "Shrimpit (sitruunaa)", 14.0), ("", "Grillattua mustekalaa", 9.5),
+                                ("", "The Lohikeitto", 13.5), ("", "Fiskenin skagen", 15.0),
+                                ("", "Fish & Chips", 23.0), ("", "Pannacotta (mansikkaa)", 10.0), ("", "Jäätelö tai sorbet", 5.0)), 9.5),
+        ("Trattorio il Faro", _m(("", "Meze (saksuka, humus)", 6.5), ("", "Pernod-voissa kypsennetty vihersimpukka", 6.5), ("", "Antipasto", 6.5),
+                                 *[("", f"Pasta {k}", 10.5) for k in range(6)], ("", "Grillatut silakkapihvit", 15.0)), 10.5),
+        ("Maxill", _m(("", "Kaniiniraguupastaa", 18.0), ("", "Haukimureketta", 20.0), ("", "Dulcey-suklaavanukasta ja marjajäätelöä", 9.0)), 18.0),
+        ("Villa Nepal keeps a real cheap main", _m(("", "Sag Chana", 9.2), ("", "Veg Kofta", 11.9), ("", "Chicken Masala", 11.9), ("", "Lamb Chili", 12.9),
+                                                  ("", "Butter Chicken", 12.9), ("", "Tandoori Kebab Special", 15.9), ("", "Mix Thali", 13.9)), 9.2),
+        ("Abone keeps its lunch pizza", _m(("", "LUNCH PIZZA (with two toppings)", 7.5), ("", "Lunch kebab", 8.5), ("", "Lunch indian food", 10.0)), 7.5),
+        ("a lunch titled buffet stays", _m(("Lounasbuffet", "Hernekeittoa", 11.0), ("", "Pihvi", 22.0), ("", "Lohi", 21.0)), 11.0),
+    ]
+    _bad = [(n, _bs3.lunch_price(m), want) for n, m, want in _cases if _bs3.lunch_price(m) != want]
+    check(not _bad, f"lunch price is a lunch, not a starter or dessert ({_bad})")
+    _raf = ["Rapeaa paneroitua kampelaa ja aiolia", "L", "14,00 €", "Lihapullia ja ruskeaa kastiketta", "G", "L", "14,00 €",
+            "Mustikkapiirakkaa, vaniljavaahtoa ja tuoreita marjoja", "L", "6,50 €", "Lounas", "14,00 €", "Kanapullia (L, G)", "Villiriisiä (L, G)",
+            "Viikon jälkiruoka", "6,50 €", "Jäätelöpallo", "Cacio e pepe", "L", "13,90 €", "Asiakasomistajahinta:", "11,90 €", "Arrabiatakeitto", "G"]
+    _it = _bs3.raflaamo_items(_raf)
+    _pairs = [(i["d"][0], i["p"]) for i in _it]
+    check(_pairs == [("Rapeaa paneroitua kampelaa ja aiolia", 14.0), ("Lihapullia ja ruskeaa kastiketta", 14.0),
+                     ("Mustikkapiirakkaa, vaniljavaahtoa ja tuoreita marjoja", 6.5), ("Lounas", 14.0), ("Kanapullia (L, G)", None),
+                     ("Viikon jälkiruoka", 6.5), ("Jäätelöpallo", None), ("Cacio e pepe", 13.9), ("Arrabiatakeitto", None)]
+          and _bs3.lunch_price({"items": _it}) == 13.9, f"Raflaamo: every price belongs to its own dish, member prices left out ({_pairs})")
+    # the map and lists (app.js minPrice) give the same price as the built pages (lunch_price) for every list this week
+    _mjs = _re.search(r"  var SIDE = .*?\n  function minPrice\(v\) \{.*?\n  \}\n", js, _re.S)
+    _rows = [(v["i"], d, _bs3.lunch_price(m)) for v in wk["venues"] for d, m in (v.get("ms") or {}).items() if m]
+    json.dump({"v": wk["venues"], "rows": _rows}, open("/tmp/_smoke_prices.json", "w"))
+    _node = ("const D=require('/tmp/_smoke_prices.json');const state={day:null};function M(v){return v.ms?v.ms[state.day]:null;}" + (_mjs.group(0) if _mjs else "") +
+             ";const V={};D.v.forEach(v=>V[v.i]=v);const bad=[];D.rows.forEach(([i,d,p])=>{state.day=d;const q=minPrice(V[i]);"
+             "if(!(q===p||(q==null&&p==null)||Math.abs(q-p)<1e-9))bad.push([i,d,p,q]);});console.log(JSON.stringify([D.rows.length,bad.slice(0,3),bad.length]))")
+    _o = json.loads(subprocess.run(["node", "-e", _node], capture_output=True, text=True, timeout=60).stdout.strip() or "[0,[],-1]")
+    check(_mjs and _o[2] == 0 and _o[0] > 0, f"map price (app.js) = page price (build) on {_o[0]} lists ({_o[2]} differ {_o[1]})")
+except Exception as e:
+    check(False, f"N73 lunch price test crashed: {type(e).__name__}: {e}")
+
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8799), functools.partial(Quiet, directory=DIST))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:8799"

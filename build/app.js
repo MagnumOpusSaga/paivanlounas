@@ -90,11 +90,17 @@
   function slug(s) { return (s || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/å/g, "a").normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
   function M(v) { return v.ms ? v.ms[state.day] : null; }
   // the price of a lunch, not of a side dish (soup, salad, baguette, dessert count only when nothing else is priced)
-  var SIDE = /keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids/i;
+  // N73 (3.12.): also starters/desserts by name, and a dish far below the menu's typical price (same as lunch_price() in build_site.py)
+  var SIDE = /keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids|osteri|oyster|antipast|bruschetta|carpaccio|jäätelö|ice cream|sorbet|vanuk|panna ?cotta|mousse|brownie|tiramisu|kiisseli/i;
   function minPrice(v) {
     var m = M(v); if (!m) return null;
     var it = m.items.filter(function (i) { return i.p && i.p >= 5 && i.p <= 25; });
     var main = it.filter(function (i) { return !SIDE.test((i.t || "") + " " + (i.d || []).join(" ").slice(0, 80)) || /buffet|noutopöytä|lounas/i.test(i.t || ""); });
+    if (main.length >= 2) {
+      var ps = main.map(function (i) { return i.p; }).sort(function (a, b) { return a - b; });
+      var med = (ps[(ps.length - 1) >> 1] + ps[ps.length >> 1]) / 2;
+      main = main.filter(function (i) { return i.p >= 0.65 * med || /buffet|noutopöytä|lounas|lunch/i.test(i.t || ""); });
+    }
     var p = (main.length ? main : it).map(function (i) { return i.p; });
     return p.length ? Math.min.apply(null, p) : null;
   }

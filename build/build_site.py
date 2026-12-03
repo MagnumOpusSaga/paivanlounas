@@ -104,7 +104,13 @@ def is_veg(v):
     return any(("Veg" in i.get("diet", []) or "Kasvis" in i.get("diet", [])) for i in v["menu"]["items"]) or bool(re.search(r"kasvis|vegaan|vegan|vegetar", menu_text(v)))
 
 
-SIDE = re.compile(r"(?i)keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids")
+SIDE = re.compile(r"(?i)keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids"
+                  # N73 (3.12.): starters and desserts by name – the cheapest list showed oysters / ice cream (Fisken på Disken 5,00 €)
+                  r"|osteri|oyster|antipast|bruschetta|carpaccio|jäätelö|ice cream|sorbet|vanuk|panna ?cotta|mousse|brownie|tiramisu|kiisseli")
+# a priced dish far below the menu's typical price is a starter, dessert or side (N73: Vltava's blueberry pie 6,50 € next to
+# 14 € lunches, Trattorio il Faro's meze 6,50 € next to 10,50 € pastas); real cheap lunches sit well above this (Villa Nepal
+# Sag Chana 9,20 € next to 11,90–15,90 €). Must match minPrice() in app.js.
+SIDE_PRICE_SHARE = 0.65
 
 
 def lunch_price(m):
@@ -112,6 +118,10 @@ def lunch_price(m):
     nothing else priced (kriitikko 29.11.: 'halvin lounas' showed Blondie's soup 5,50 € while its lunches were 11,50 €)."""
     items = [i for i in m["items"] if i.get("p") and 5 <= i["p"] <= 25]
     main = [i for i in items if not SIDE.search((i.get("t") or "") + " " + " ".join(i.get("d") or [])[:80]) or re.search(r"(?i)buffet|noutopöytä|lounas", i.get("t") or "")]
+    if len(main) >= 2:
+        ps = sorted(i["p"] for i in main)
+        med = (ps[(len(ps) - 1) // 2] + ps[len(ps) // 2]) / 2
+        main = [i for i in main if i["p"] >= SIDE_PRICE_SHARE * med or re.search(r"(?i)buffet|noutopöytä|lounas|lunch", i.get("t") or "")]
     ps = [i["p"] for i in (main or items)]
     return min(ps) if ps else None
 
@@ -219,14 +229,55 @@ def raflaamo_today(L):
     for r in json.load(open(path)):
         it = r["items"]
         street = it[0].rstrip(",") if it else ""
-        body = it[2:]
-        ps = [float(x.replace(",", ".")) for x in re.findall(r"^(\d{1,2},\d{2}) €$", "\n".join(body), re.M)]
-        dishes = [l for l in body if not re.match(r"^\d{1,2},\d{2} €$", l) and len(l) > 2][:12]
-        if paused({"items": [{"d": dishes}]}):
+        items = raflaamo_items(it[2:])
+        if not items or paused({"items": items}):
             continue
         out[norm(r["name"])] = {"name": r["name"], "street": street,
-                                "menu": {"items": [{"t": "", "d": dishes, "diet": diets_of(*dishes), "p": min(ps) if ps else None}],
-                                         "src": "Raflaamo", "url": "https://www.raflaamo.fi/fi/ravintolat/helsinki/lounas", "conf": "web", "hours": None}}
+                                "menu": {"items": items, "src": "Raflaamo", "url": "https://www.raflaamo.fi/fi/ravintolat/helsinki/lounas",
+                                         "conf": "web", "hours": None}}
+    return out
+
+
+RAF_PRICE = re.compile(r"^(\d{1,3}),(\d{2}) €$")
+RAF_DIET = re.compile(r"^(?:[A-ZÄÖ]{1,3}|\*)(?:\s*[,/]\s*(?:[A-ZÄÖ]{1,3}|\*))*$")  # L, G, VL, GP, "G, L" …
+RAF_LABEL = re.compile(r"(?i)^\S*hinta:?$")  # "Asiakasomistajahinta:" – a member price, not a dish
+
+
+def raflaamo_items(body):
+    """N73 (3.12.): pair each price with its own dish. Raflaamo's public lunch page reads <dish> [diet tags] <price>
+    [description or unpriced lines] for every dish; before this the whole list got the lowest price on the page (Vltava 6,50 € =
+    the blueberry pie next to 14 € lunches). Every priced dish is its own item; lines between dishes (a buffet's dishes, add-on
+    texts) stay in order as an unpriced item, so the page shows the same lines as before. Member prices are left out."""
+    lines, k = [], 0
+    while k < len(body):
+        l = body[k]
+        if RAF_LABEL.match(l) and k + 1 < len(body) and RAF_PRICE.match(body[k + 1]):
+            k += 2
+            continue
+        if l and l != "Hinta:":
+            lines.append(l)
+        k += 1
+    out, cur, prev = [], [], None  # prev = the last priced dish name waiting for its price
+    k = 0
+    while k < len(lines):
+        l = lines[k]
+        j = k + 1
+        while j < len(lines) and RAF_DIET.match(lines[j]):
+            j += 1
+        if not RAF_DIET.match(l) and not RAF_PRICE.match(l) and j < len(lines) and RAF_PRICE.match(lines[j]):
+            if cur:
+                out.append({"t": "", "d": cur[:12], "diet": diets_of(*cur), "p": None})
+                cur = []
+            mm = RAF_PRICE.match(lines[j])
+            tags = lines[k + 1:j]
+            out.append({"t": "", "d": [l], "diet": diets_of(*tags, l), "p": float(f"{mm.group(1)}.{mm.group(2)}")})
+            k = j + 1
+            continue
+        if not RAF_DIET.match(l) and not RAF_PRICE.match(l) and len(l) > 2:
+            cur.append(l)
+        k += 1
+    if cur:
+        out.append({"t": "", "d": cur[:12], "diet": diets_of(*cur), "p": None})
     return out
 
 
