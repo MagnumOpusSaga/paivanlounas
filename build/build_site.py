@@ -126,6 +126,15 @@ def lunch_price(m):
     return min(ps) if ps else None
 
 
+def priced_first(items, p):
+    """N73 (3.12.): the dish shown next to a price is the dish with that price (the cheapest list showed Café Linkosuo's
+    lasagne at 7,10 €, the price of its toast). Only when the first dish has a different price of its own; must match firstDish() in app.js."""
+    if not p or not items or items[0].get("p") in (None, p):
+        return items
+    k = next((k for k, i in enumerate(items) if i.get("p") == p), None)
+    return items if k is None else [items[k]] + items[:k] + items[k + 1:]
+
+
 # T13 (axe heading-order, moderate): the topic pages went h1 -> h3 (restaurant names); a heading for the list, visible to
 # screen readers only, keeps the order h1 -> h2 -> h3 without changing the look
 TOPIC_LIST_H = {"fi": "Lounaslistat tänään", "en": "Today's lunch menus"}
@@ -133,7 +142,7 @@ TOPIC_LIST_H = {"fi": "Lounaslistat tänään", "en": "Today's lunch menus"}
 
 def entry_html(v, mp, t, lg, show_area=False):
     m = v["menu"]; o = (v["oiva"] or {}).get("grade")
-    dishes = " · ".join(clean_dish(i["d"][0]) for i in m["items"][:4])
+    dishes = " · ".join(clean_dish(i["d"][0]) for i in priced_first(m["items"], mp.get(v["slug"]))[:4])
     meta = " · ".join(x for x in ((v["district"] if show_area else ""), v["street"], (t["oiva"] + " " + t["oiva_txt"][o]) if o in ("A", "B") else "",
                                   (AREA_T[lg]["until"] + m["hours"]) if m.get("hours") else "") if x)
     pr = fmt_price(mp[v["slug"]]) if mp.get(v["slug"]) else ""
@@ -565,7 +574,7 @@ def share_image(out, key, title, ds_, items, mp, url_path):
         import share_img
         os.makedirs(os.path.dirname(f"{out}/jako/{key}.png"), exist_ok=True)
         share_img.make(f"{out}/jako/{key}.png", "Halvimmat listoillamme tänään", title, ds_,
-                       [(v["name"], clean_dish(v["menu"]["items"][0]["d"][0]), fmt_price(mp[v["slug"]])) for v in rows], "paivanlounas.fi" + url_path)
+                       [(v["name"], clean_dish(priced_first(v["menu"]["items"], mp[v["slug"]])[0]["d"][0]), fmt_price(mp[v["slug"]])) for v in rows], "paivanlounas.fi" + url_path)
         return f"/jako/{key}.png"
     except Exception as e:  # never let a picture break the daily build
         print("share image failed", key, e, file=sys.stderr)

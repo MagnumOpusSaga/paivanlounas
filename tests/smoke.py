@@ -584,13 +584,20 @@ try:
           and _bs3.lunch_price({"items": _it}) == 13.9, f"Raflaamo: every price belongs to its own dish, member prices left out ({_pairs})")
     # the map and lists (app.js minPrice) give the same price as the built pages (lunch_price) for every list this week
     _mjs = _re.search(r"  var SIDE = .*?\n  function minPrice\(v\) \{.*?\n  \}\n", js, _re.S)
-    _rows = [(v["i"], d, _bs3.lunch_price(m)) for v in wk["venues"] for d, m in (v.get("ms") or {}).items() if m]
+    _fjs = _re.search(r"  function firstDish\(v\) \{.*?\n  \}\n", js, _re.S)
+    _rows = [(v["i"], d, _bs3.lunch_price(m), (_bs3.priced_first(m["items"], _bs3.lunch_price(m)) or [{"d": [""]}])[0]["d"][0])
+             for v in wk["venues"] for d, m in (v.get("ms") or {}).items() if m]
     json.dump({"v": wk["venues"], "rows": _rows}, open("/tmp/_smoke_prices.json", "w"))
     _node = ("const D=require('/tmp/_smoke_prices.json');const state={day:null};function M(v){return v.ms?v.ms[state.day]:null;}" + (_mjs.group(0) if _mjs else "") +
-             ";const V={};D.v.forEach(v=>V[v.i]=v);const bad=[];D.rows.forEach(([i,d,p])=>{state.day=d;const q=minPrice(V[i]);"
-             "if(!(q===p||(q==null&&p==null)||Math.abs(q-p)<1e-9))bad.push([i,d,p,q]);});console.log(JSON.stringify([D.rows.length,bad.slice(0,3),bad.length]))")
+             (_fjs.group(0) if _fjs else "") + ";function clean(x){return x;}function catHit(){return 0;}"
+             ";const V={};D.v.forEach(v=>V[v.i]=v);const bad=[];D.rows.forEach(([i,d,p,f])=>{state.day=d;const q=minPrice(V[i]);"
+             "if(!(q===p||(q==null&&p==null)||Math.abs(q-p)<1e-9))bad.push([i,d,p,q]);if(firstDish(V[i])!==f)bad.push([i,d,f,firstDish(V[i])]);});"
+             "console.log(JSON.stringify([D.rows.length,bad.slice(0,3),bad.length]))")
     _o = json.loads(subprocess.run(["node", "-e", _node], capture_output=True, text=True, timeout=60).stdout.strip() or "[0,[],-1]")
-    check(_mjs and _o[2] == 0 and _o[0] > 0, f"map price (app.js) = page price (build) on {_o[0]} lists ({_o[2]} differ {_o[1]})")
+    check(_mjs and _fjs and _o[2] == 0 and _o[0] > 0, f"map price and its dish (app.js) = page price and dish (build) on {_o[0]} lists ({_o[2]} differ {_o[1]})")
+    _lk = {"items": [{"t": "", "d": ["Linkosuon lasagne ja vihersalaatti"], "p": 13.7}, {"t": "", "d": ["Toasti kinkku-cheddar"], "p": 7.1}]}
+    check(_bs3.priced_first(_lk["items"], _bs3.lunch_price(_lk))[0]["d"][0] == "Toasti kinkku-cheddar",
+          "the dish shown next to the cheapest price is the dish with that price (Café Linkosuo: toast 7,10 €, not the lasagne)")
 except Exception as e:
     check(False, f"N73 lunch price test crashed: {type(e).__name__}: {e}")
 

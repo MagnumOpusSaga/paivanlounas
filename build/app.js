@@ -176,7 +176,15 @@
   function distTxt(d) { return d == null ? "" : d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"; }
   function decapJs(t) { var L = t.replace(/[^A-Za-zÅÄÖåäö]/g, ""); if (L.length < 8 || L.replace(/[^A-ZÅÄÖ]/g, "").length < L.length * 0.7) return t; t = t.toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); }
   function clean(d) { return decapJs(String(d || "")).replace(/^\s*(?:henkilökunta|henkilöstö|opiskelijat?|staff|students?)(?:\s*(?:&|ja|and|\/)\s*(?:henkilökunta|henkilöstö|opiskelijat?|staff|students?))*\s*:\s*/i, "").replace(/\s*\((?:[A-Za-z]{1,4}(?:[\s,+*\/]+|(?=\))))+\)/g, "").replace(/\s+(?:VL|VE|VEG|L|G|M|K|V|\*)(?:\s*[,\/]\s*(?:VL|VE|VEG|L|G|M|K|V|\*))+(?=\s|$)/g, "").replace(/[\s,;·]+$/, ""); }
-  function firstDish(v) { var m = M(v); if (!m) return ""; var h = state.cat ? catHit(v) : 0; var it = m.items[h > 0 ? h : 0]; return it ? clean(it.d[0]) : ""; }
+  // N73 (3.12.): without a category, the dish shown next to the price is the dish with that price (same as priced_first() in build_site.py)
+  function firstDish(v) {
+    var m = M(v); if (!m) return ""; var h = state.cat ? catHit(v) : 0;
+    if (!(h > 0) && m.items[0] && m.items[0].p) {
+      var p = minPrice(v);
+      if (p && m.items[0].p !== p) { for (var k = 0; k < m.items.length; k++) if (m.items[k].p === p) { h = k; break; } }
+    }
+    var it = m.items[h > 0 ? h : 0]; return it ? clean(it.d[0]) : "";
+  }
   function ppLink(v) { return S.pp + "?lat=" + v.y + "&lon=" + v.x + "&q=" + encodeURIComponent(v.n) + "&dur=60"; }
   function routeLink(v) { return "https://www.google.com/maps/dir/?api=1&destination=" + v.y + "," + v.x; }
 
