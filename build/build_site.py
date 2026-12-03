@@ -1536,7 +1536,8 @@ INFO = {
 <h2>Mitä tietoja käsitellään</h2>
 <ul><li><b>Ei käyttäjätilejä.</b> Palvelua käytetään kirjautumatta.</li>
 <li><b>Sijainti:</b> jos painat ”Lähellä”, selain kysyy luvan ja sijaintia käytetään vain selaimessasi ravintoloiden järjestämiseen. Sitä ei lähetetä meille.</li>
-<li><b>Asetukset:</b> kartta- tai listanäkymän valinta tallennetaan selaimesi paikalliseen muistiin (localStorage). Se ei lähde meille.</li>
+<li><b>Selaimeesi tallennettavat tiedot (localStorage):</b> suosikkitähdet, valittu alue, kartta- tai listanäkymä, tumma tila sekä päivä, jona painoit ravintolan ”Söin täällä” -painiketta (ettei samaa painallusta lasketa kahdesti). Ne pysyvät selaimessasi, ja voit poistaa ne selaimen asetuksista.</li>
+<li><b>”Söin täällä” ja suosikkitähdet:</b> kun painat ”Söin täällä – hyvä lounas” tai lisäät ravintolan ensimmäistä kertaa suosikiksi, tallennamme ravintolan, päivän ja painalluksen lajin. IP-osoitetta ei tallenneta; siitä lasketaan päiväkohtainen tiiviste, jolla sama painallus lasketaan vain kerran päivässä. Näistä lasketaan Suosituimmat-järjestys.</li>
 <li><b>”Väärä tieto?” -ilmoitukset ja ravintoloiden listaosoitteet:</b> tallennamme ravintolan, päivän ja ilmoitetun osoitteen. IP-osoitetta ei tallenneta; siitä lasketaan päiväkohtainen tiiviste, jolla rajoitetaan toistuvia ilmoituksia.</li>
 <li><b>Nostojen ostot (ravintolat):</b> maksun käsittelee Stripe (Stripe Payments Europe). Stripe kerää ostajan nimen, sähköpostin, laskutusosoitteen ja maksutiedot omana rekisterinpitäjänään laskua ja kuittia varten. Me tallennamme ostetun noston tiedot (ravintola, alue, päivät, hinta) sekä ostajan yrityksen nimen kirjanpitoa varten; korttitietoja emme näe.</li>
 <li><b>Palvelin:</b> sivusto toimii Cloudflaren palveluissa, jotka käsittelevät teknisiä yhteystietoja (esim. IP-osoite) sivun toimittamiseksi ja tietoturvan vuoksi.</li>
@@ -1568,7 +1569,8 @@ INFO = {
 <h2>What we process</h2>
 <ul><li><b>No user accounts.</b> The service is used without signing in.</li>
 <li><b>Location:</b> if you press “Near me”, your browser asks for permission and the location is used only in your browser to sort restaurants. It is not sent to us.</li>
-<li><b>Settings:</b> your choice of map or list view is stored in your browser (localStorage). It is not sent to us.</li>
+<li><b>Stored in your browser (localStorage):</b> your favourite stars, the chosen area, map or list view, dark mode and the day you pressed a restaurant's “I ate here” button (so the same press is not counted twice). They stay in your browser and you can delete them in your browser settings.</li>
+<li><b>“I ate here” and favourite stars:</b> when you press “I ate here – good lunch” or star a restaurant for the first time, we store the restaurant, the day and the kind of press. IP addresses are not stored; a daily hash of it makes sure the same press is counted only once a day. These make up the “Most liked” order.</li>
 <li><b>“Wrong info?” reports and menu addresses sent by restaurants:</b> we store the restaurant, the day and the submitted address. IP addresses are not stored; a daily hash of it is used to limit repeated reports.</li>
 <li><b>Promotion purchases (restaurants):</b> payments are processed by Stripe (Stripe Payments Europe), which collects the buyer's name, email, billing address and payment details as an independent controller for the receipt and invoice. We store the purchased promotion (restaurant, area, days, price) and the buyer's company name for bookkeeping; we never see card details.</li>
 <li><b>Hosting:</b> the site runs on Cloudflare, which processes technical connection data (e.g. IP address) to deliver pages and for security.</li>
