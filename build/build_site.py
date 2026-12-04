@@ -238,8 +238,8 @@ def menus_today(L, day):
             lines = food
             ps = [float(p.replace(",", ".")) for p in re.findall(r"(\d{1,2}[,.]\d{2})\s*€|€\s*(\d{1,2}(?:[,.]\d{1,2})?)\b", r["text"]) for p in p if p]
             ps = [p for p in ps if 5 <= p <= 25]
-            res[r["id"]] = {"items": [{"t": "", "d": lines, "diet": diets_of(*lines), "p": min(ps) if ps else None}],
-                            "src": "ravintolan oma sivu", "url": r.get("url"), "conf": "web", "hours": None}
+            res[r["id"]] = {"items": [{"t": "", "d": lines, "diet": diets_of(*lines), "p": min(ps) if ps else r.get("price")}],
+                            "src": "ravintolan oma sivu", "url": r.get("url"), "conf": "web", "hours": r.get("hours")}
     # AI reader (Claude Haiku) – overrides the rule reader for the same site
     pa = f"{L}/data/menus_ai_{day}.json"
     for r in (json.load(open(pa))["results"] if os.path.exists(pa) else []):

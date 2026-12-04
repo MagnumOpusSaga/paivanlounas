@@ -124,7 +124,7 @@ async def main_async(path, days, max_sites):
             for d, b in blocks.items():
                 if b:
                     by_day[d][k] = {"id": k, "name": v["name"], "website": v.get("website"), "status": "ok_daily",
-                                    "url": v["pages"][0]["url"], "text": b[:1500], "rendered": 1}
+                                    "url": v["pages"][0]["url"], "text": b[:1500], "rendered": 1, **fi.page_hours_price(t)}
         else:
             m = LUNCH.search(t)
             if m and m.start() > 300:
