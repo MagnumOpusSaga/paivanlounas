@@ -177,6 +177,23 @@ PAUSED = re.compile(r"(?i)(\bon tauolla\b|\btauolla \d|\bei lounasta\b|\blounas(
                     r"\blunch (?:is )?(?:paused|closed|on (?:a )?break)\b|\bno lunch (?:today|served|this)\b)")
 
 
+HEADWORD = re.compile(r"(?i)^[a-zåäö]+(?:ruoat|ruuat|annokset|juomat|herkut|pizzat|keitot)$")
+
+
+def junk_line(l):
+    """Audit 4.12.: the rule reader took category headings ('Kasvisruoat Lammasruoat'), a place name twice ('Kalasatama
+    Kalasatama', four Krung Thep branches) and a slogan in quotes (La Bella Trattoria) for dishes."""
+    w = l.strip(" .:!").split()
+    if not w:
+        return True
+    if len(w) >= 2 and len({x.lower() for x in w}) == 1:
+        return True
+    if all(HEADWORD.match(x) for x in w):
+        return True
+    return bool(re.search(r'["“”]', l) and len(w) >= 5 and re.search(r"(?i)\b(?:on|ovat|is|are)\b", l)
+                and not re.search(r"\d|\(|\b(?:L|G|M|VE)\b", l))
+
+
 def paused(m):
     ds = [d for it in (m or {}).get("items") or [] for d in it.get("d") or []]
     return bool(ds) and any(PAUSED.search(d) for d in (ds if len(ds) <= 2 else ds[:1]))
@@ -215,10 +232,12 @@ def menus_today(L, day):
         lines = [l.strip(" •-–") for l in r["text"].split("\n") if l.strip(" •-–")]
         lines = [l for l in lines if 3 < len(l) <= 110 and not re.match(r"^(ti|ke|to|pe|tiistai|keskiviikko|torstai|perjantai)\b", l, re.I)
                  and not re.search(r"\b(klo|varaa|tilaa|joulu|tervetuloa|aukiolo)\b", l, re.I)][:12]
+        lines = [l for l in dict.fromkeys(lines) if not junk_line(l)]
         food = [l for l in lines if FOOD.search(l)]
         if len(food) >= 2 and not FASTFOOD.search(r.get("name") or ""):
             lines = food
-            ps = [float(p.replace(",", ".")) for p in re.findall(r"(\d{1,2}[,.]\d{2})\s*€", r["text"])]
+            ps = [float(p.replace(",", ".")) for p in re.findall(r"(\d{1,2}[,.]\d{2})\s*€|€\s*(\d{1,2}(?:[,.]\d{1,2})?)\b", r["text"]) for p in p if p]
+            ps = [p for p in ps if 5 <= p <= 25]
             res[r["id"]] = {"items": [{"t": "", "d": lines, "diet": diets_of(*lines), "p": min(ps) if ps else None}],
                             "src": "ravintolan oma sivu", "url": r.get("url"), "conf": "web", "hours": None}
     # AI reader (Claude Haiku) – overrides the rule reader for the same site
@@ -880,12 +899,19 @@ def main(L, out, day, preview):
     GENERIC = {"ravintola", "restaurant", "cafe", "café", "kahvila", "helsinki", "lounas", "bar", "bistro", "kitchen", "and", "the"}
     def words(n):
         return {w for w in re.findall(r"[a-zåäö0-9]+", n.lower()) if len(w) > 3 and w not in GENERIC}
+    ALLERG = re.compile(r"\s*\b(?:Allergeenit|Allergeeni|Allergens?)\s*:.*$", re.I)
     for v in venues:  # tidy shouting menus
+        nv = norm(v["name"])
         for m in v["ms"].values():
             for it in m["items"]:
-                it["d"] = [decap(x) for x in it["d"]]
+                # audit 4.12.: an allergen note glued to the dish (Katri Antell) and the restaurant's own name as a dish (LaBra)
+                it["d"] = [decap(ALLERG.sub("", x)) for x in it["d"] if norm(ALLERG.sub("", x)) and norm(x) != nv]
                 if it.get("t"):
                     it["t"] = decap(it["t"])
+            m["items"] = [it for it in m["items"] if it["d"]]
+        for d_ in [d_ for d_, m in v["ms"].items() if not m.get("items")]:
+            del v["ms"][d_]
+        v["menu"] = v["ms"].get(show_day)
     # a dish dated to another day is not today's lunch (28.11.: Lauran Kaffila showed "20.11 Jauhelihakeittoa" on 27.11 –
     # the restaurant's page still had last week's soup). Only dates within two weeks count, so prices like 13.10 stay.
     for v in venues:
