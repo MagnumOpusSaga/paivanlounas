@@ -104,7 +104,7 @@ def is_veg(v):
     return any(("Veg" in i.get("diet", []) or "Kasvis" in i.get("diet", [])) for i in v["menu"]["items"]) or bool(re.search(r"kasvis|vegaan|vegan|vegetar", menu_text(v)))
 
 
-SIDE = re.compile(r"(?i)keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids"
+SIDE = re.compile(r"(?i)toast|panini|croissant|sämpylä|bagel|keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids"
                   # N73 (3.12.): starters and desserts by name – the cheapest list showed oysters / ice cream (Fisken på Disken 5,00 €)
                   r"|osteri|oyster|antipast|bruschetta|carpaccio|jäätelö|ice cream|sorbet|vanuk|panna ?cotta|mousse|brownie|tiramisu|kiisseli")
 # a priced dish far below the menu's typical price is a starter, dessert or side (N73: Vltava's blueberry pie 6,50 € next to
