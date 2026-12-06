@@ -730,6 +730,12 @@ with sync_playwright() as p:
         pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                         geolocation={"latitude": 60.1699, "longitude": 24.9384}, permissions=["geolocation"])
         pg.add_init_script(_fake_now % _when.isoformat())
+        if not _want:
+            # 6.12.: the list day as the visitor sees it after that morning's run. A weekend preview build carries Saturday's or
+            # Sunday's run time, and on Monday the site then rightly says "listat haettu 5.12. … – päivän päivitys tulossa";
+            # that note is not a weekend notice (it blocked the Saturday 5.12. preview run and kept Friday's lists online)
+            _wk_day = json.dumps(dict(_wkd, at=_wkd["date"] + "T04:30:00Z"))
+            pg.route("**/data/week.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=_wk_day))
         pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(4000)
         _w = pg.evaluate("({t:document.getElementById('shTitle').textContent,n:(document.querySelector('#shRows .stn')||{}).textContent||'',t3:document.getElementById('top3s').hidden,sh:Math.round(document.getElementById('sheet').getBoundingClientRect().top)})")
         if _want:
@@ -761,6 +767,10 @@ with sync_playwright() as p:
     pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 60.1685, "longitude": 24.932}, permissions=["geolocation"])
     pg.route("**/api/promo/active", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_fake)))
+    # the list day after its morning run (6.12.: a weekend preview build's Saturday run time added the "päivitys tulossa" row
+    # above the promos and pushed the sheet to 368 px – a build-time artefact, not what a weekday visitor sees)
+    _wk2_day = json.dumps(dict(_wk2, at=_wk2["date"] + "T04:30:00Z"))
+    pg.route("**/data/week.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=_wk2_day))
     # promos run on weekdays only: test on the list day itself (a weekend CI run would otherwise hide them)
     pg.add_init_script("(()=>{const T=new Date('%sT11:30:00').getTime();const O=Date;class D extends O{constructor(...a){a.length?super(...a):super(T)} static now(){return T}};window.Date=D;})()" % _wk2["date"])
     pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(5000)
