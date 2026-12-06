@@ -526,6 +526,28 @@ try:
 except Exception as e:
     check(False, f"T05 run-does-not-crash test crashed: {type(e).__name__}: {e}")
 
+# 1s. T15 (L-022): robots.txt read as RFC 9309 says – longest rule wins (urllib.robotparser takes the first one), "*" and "$"
+# wildcards, an agent's own group replaces "*", any 4xx = no rules, 5xx / no answer = fetch nothing; pages that shut out
+# Anthropic's agents (or say Content-Signal ai-input=no) are not sent to Claude. No network in the test.
+try:
+    import robots as _rbt
+    _txt = {"https://a.fi/robots.txt": ("rules", "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\nDisallow: /*.pdf$\n"
+                                                 "\nUser-agent: ClaudeBot\nUser-agent: GPTBot\nDisallow: /\n"),
+            "https://b.fi/robots.txt": ("rules", "User-agent: *\nContent-Signal: search=yes,ai-train=no,ai-input=no\nAllow: /\n"),
+            "https://c.fi/robots.txt": ("rules", "User-agent: *\nDisallow: /\n"),
+            "https://d.fi/robots.txt": ("none", "", "403"), "https://e.fi/robots.txt": ("unreachable", "", "503"),
+            "https://f.fi/robots.txt": ("rules", "User-agent: *\nContent-Signal: search=yes,ai-train=no\nAllow: /\n")}
+    _seen_rb = []
+    _rb = _rbt.Robots(fetch=lambda u: (_seen_rb.append(u), _txt[u])[1])
+    _got = [_rb.fetch_ok("https://a.fi/wp-admin/admin-ajax.php"), _rb.fetch_ok("https://a.fi/wp-admin/x"), _rb.fetch_ok("https://a.fi/lista.pdf"),
+            _rb.fetch_ok("https://a.fi/lista.pdf?v=2"), _rb.fetch_ok("https://a.fi/lounas"), _rb.ai_ok("https://a.fi/lounas"),
+            _rb.fetch_ok("https://b.fi/lounas"), _rb.ai_ok("https://b.fi/lounas"), _rb.fetch_ok("https://c.fi/"), _rb.fetch_ok("https://c.fi/robots.txt"),
+            _rb.fetch_ok("https://d.fi/x"), _rb.ai_ok("https://d.fi/x"), _rb.fetch_ok("https://e.fi/x"), _rb.ai_ok("https://f.fi/x")]
+    check(_got == [True, False, False, True, True, False, True, False, False, True, True, True, False, True] and len(_seen_rb) == 6,
+          f"robots.txt: longest rule wins, wildcards, ClaudeBot group, Content-Signal, 4xx = no rules, 5xx = fetch nothing, one fetch per site ({_got}, {len(_seen_rb)} fetches)")
+except Exception as e:
+    check(False, f"robots.txt test crashed: {type(e).__name__}: {e}")
+
 # 2.12.: share pictures survive dishes with line breaks (Espoo's Compass rows "Lihapullia\nAurinkokuivattua …" made Pillow
 # raise "can't measure length of multiline text" -> no /jako/espoo.png, no share buttons on the Espoo pages)
 try:
