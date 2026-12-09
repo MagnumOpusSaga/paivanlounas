@@ -56,12 +56,47 @@ def city_of(v):
     return v.get("city") or "helsinki"
 
 
+_POSTAL = []  # [table] – data/postal_fi.json (pipeline/postal_fi.py, Posti's postal code file), loaded once
+
+
+def postal_table():
+    """{"codes": {postal code: municipality code}, "types": {postal code: type}, "kunnat": {code: name}} or {} without the file."""
+    if not _POSTAL:
+        import json, os
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "postal_fi.json")
+        try:
+            _POSTAL.append(json.load(open(p)))
+        except (OSError, ValueError):
+            _POSTAL.append({})
+    return _POSTAL[0]
+
+
+def postal_codes_of(kunta):
+    """Street-address postal codes (type 1) of one municipality from Posti's file (T16: replaces the hand-written ranges in
+    CITIES[...]["postal"], which hold codes that do not exist and Kirkkonummi's 02390–025xx). [] without the table."""
+    t = postal_table()
+    return sorted(pc for pc, k in t.get("codes", {}).items() if k == kunta and t["types"].get(pc) == "1")
+
+
+def postal_list(cfg):
+    """Postal codes to query for a city (Oiva search): the table when it has the municipality, else the hand-written list."""
+    return postal_codes_of(cfg["kunta"]) or cfg.get("postal") or []
+
+
 def city_of_postal(pc):
     """City by postal code (Branu 27.11.: the official address decides; the map only when there is no postal code).
-    None = no postal code or a municipality we do not cover yet."""
+    None = no postal code or a municipality we do not cover yet.
+    T16 (9.12.): a street-address code (type 1) is looked up in Posti's table (data/postal_fi.json) for every municipality of
+    Finland; the hand-written rules below stay for codes the table does not have as street addresses (company, reply-mail and
+    PO box codes such as 33006, which Posti files under Helsinki, and old codes) and when the file is missing.
+    9.12.: table and hand rules agree on every street-address code of the covered cities and on all 4 531 registry places."""
     pc = (pc or "").strip()
     if len(pc) != 5 or not pc.isdigit():
         return None
+    t = postal_table()
+    if t.get("types", {}).get(pc) == "1":
+        k = t["codes"][pc]
+        return next((key for key, c in CITIES.items() if c.get("kunta") == k), None)
     if pc == "00095":  # special postal code of Espoo
         return "espoo"
     if pc.startswith("00"):

@@ -12,7 +12,7 @@ import json, os, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cities import CITIES  # noqa: E402
+from cities import CITIES, postal_list  # noqa: E402
 import build_registry  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -65,7 +65,7 @@ def oiva_rows(cfg, key):
     import collect_oiva
     try:
         with ThreadPoolExecutor(4) as ex:
-            chunks = list(ex.map(collect_oiva.by_postal, cfg["postal"]))
+            chunks = list(ex.map(collect_oiva.by_postal, postal_list(cfg)))  # T16: Posti's table, hand list as fallback
     except Exception as e:
         chunks = []
         print("oiva failed", e, file=sys.stderr)

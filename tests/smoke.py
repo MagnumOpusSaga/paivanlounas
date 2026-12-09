@@ -350,6 +350,29 @@ for v in json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]:
         if m and m.get("items"):
             _wkc[(v.get("c") or "helsinki", d)] = _wkc.get((v.get("c") or "helsinki", d), 0) + 1
 from cities import CITIES as _CI
+# 1v2. T16 (03 E1): postal code -> city from Posti's table (data/postal_fi.json) for street-address codes of all of Finland; the
+# hand rules stay for company / reply-mail codes. Both must agree on every registry place, so the table moves no place.
+try:
+    import cities as _cm
+    _pt = _cm.postal_table()
+    def _legacy(pc):
+        _sv = _cm._POSTAL[:]; _cm._POSTAL[:] = [{}]
+        try:
+            return _cm.city_of_postal(pc)
+        finally:
+            _cm._POSTAL[:] = _sv
+    _reg = [v for _p in __import__("glob").glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "registry_*.json"))
+            for v in json.load(open(_p))]
+    _moved = [(v["name"], v.get("postal")) for v in _reg if _legacy(v.get("postal")) != _cm.city_of_postal(v.get("postal"))]
+    _smp = {"00100": "helsinki", "02150": "espoo", "01530": "vantaa", "02700": "kauniainen", "02400": None, "33100": None,
+            "33006": None, "00095": "espoo"}
+    _got = {pc: _cm.city_of_postal(pc) for pc in _smp}
+    check(len(_pt.get("codes", {})) >= 3000 and not _moved and _got == _smp and len(_cm.postal_codes_of("837")) >= 30
+          and _cm.postal_codes_of("049") and all(_cm.city_of_postal(pc) == "espoo" for pc in _cm.postal_codes_of("049")),
+          f"postal table: {len(_pt.get('codes', {}))} codes, {len(_reg)} registry places, moved by the table {len(_moved)} {_moved[:3]}, "
+          f"samples {_got}, Tampere street codes {len(_cm.postal_codes_of('837'))}")
+except Exception as e:
+    check(False, f"postal table check crashed: {type(e).__name__}: {e}")
 _gb = []
 for k, c in _cj["cities"].items():
     g = c.get("gate") or {}
