@@ -65,6 +65,27 @@ def links(base, b):
     return out
 
 
+HOURS = re.compile(r"(?i)(?:lounas|lunch|buffet|tarjolla|served|klo)[^0-9\n]{0,25}?(?:klo\s*)?(\d{1,2})(?:[.:](\d{2}))?\s*[-–—]\s*(\d{1,2})(?:[.:](\d{2}))?")
+LPRICE = re.compile(r"(?i)(?:lounas|lunch|buffet|noutopöytä)[^€\n]{0,40}?(?:(\d{1,2}[,.]\d{1,2})\s*€|€\s*(\d{1,2}(?:[,.]\d{1,2})?))")
+
+
+def page_hours_price(t):
+    """Audit 4.12.: 87 lists showed no price and no lunch hours, though the page says e.g. 'Lounas klo 10.30–14.30'
+    or 'LOUNASBUFFET – €13' outside the day's block. Only lunch-labelled times and prices count."""
+    out = {}
+    for m in HOURS.finditer(t):
+        a, b = int(m.group(1)), int(m.group(3))
+        if 9 <= a <= 13 and 12 <= b <= 18 and b > a:
+            out["hours"] = f"{a}.{m.group(2) or '00'}-{b}.{m.group(4) or '00'}"
+            break
+    for m in LPRICE.finditer(t):
+        p = float((m.group(1) or m.group(2)).replace(",", "."))
+        if 7 <= p <= 25:
+            out["price"] = p
+            break
+    return out
+
+
 LUNCH_LINK = re.compile(r"lounas|lunch|buffet|buffa", re.I)
 
 
@@ -221,7 +242,7 @@ def read(r, days):
         for url, t in texts:
             blk = day_block(t, d)
             if blk and saw_lunch_word:
-                res = {"status": "ok_daily", "url": url, "text": blk[:1500]}
+                res = {"status": "ok_daily", "url": url, "text": blk[:1500], **page_hours_price(t)}
                 break
             w = weekly_lunch(t)
             if w and not best_weekly:

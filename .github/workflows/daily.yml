@@ -92,6 +92,16 @@ jobs:
             data/sites_found.json
           key: gate-${{ github.run_id }}
           restore-keys: gate-
+      - name: Restore published sitemap state (overrides the gate copy of lastmod.json)
+        # T06 follow-up (9.12.): the gate cache above is saved before the smoke test, so a run the smoke test or the quality gate
+        # stopped stored the sitemap of a build that never went online, and the index watch then compared the next build with it
+        # (6.12.: 1 373 instead of the published 1 431). This cache is saved only after a deploy, so the watch always compares with
+        # what Google sees. Until the first save the gate copy restored above is used.
+        uses: actions/cache/restore@v4
+        with:
+          path: data/lastmod.json
+          key: sitemap-${{ github.run_id }}
+          restore-keys: sitemap-
       - name: Restore last fetched lists (code pushes only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/restore@v4
@@ -213,6 +223,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.17 pages deploy dist --project-name paivanlounas --branch main --commit-dirty=true
+      - name: Save published sitemap state (index watch baseline, only after a deploy – T06)
+        if: success() && github.ref == 'refs/heads/main' && steps.gate.outputs.deploy == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: data/lastmod.json
+          key: sitemap-${{ github.run_id }}
       - name: Test branch output (lunch facts, pages with the N46 box)
         if: always() && github.ref != 'refs/heads/main'
         run: |

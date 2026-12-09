@@ -244,6 +244,26 @@ try:  # the watch itself: a 55 % drop blocks and keeps the saved state, a 5 % dr
 except Exception as e:
     check(False, f"index watch test crashed: {type(e).__name__}: {e}")
 
+# 1s2. T06 follow-up (9.12.): the index watch compares with the sitemap that went ONLINE. daily.yml saves data/lastmod.json in its
+# own cache (sitemap-) only after a deploy, and restores it after the gate cache (which is saved before the smoke test and may
+# hold the sitemap of a build that was stopped; 6.12. the watch compared with 1 373 instead of the published 1 431)
+try:
+    _wf = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "daily.yml")).read()
+    _steps = [("- name:" + s_) for s_ in _wf.split("- name:")[1:]]
+    _ix = lambda pred: next((i for i, s_ in enumerate(_steps) if pred(s_)), -1)
+    _r_gate = _ix(lambda s_: "cache/restore" in s_ and "key: gate-" in s_)
+    _r_sm = _ix(lambda s_: "cache/restore" in s_ and "key: sitemap-" in s_)
+    _s_sm = _ix(lambda s_: "cache/save" in s_ and "key: sitemap-" in s_)
+    _smk = _ix(lambda s_: "tests/smoke.py" in s_)
+    _dep = _ix(lambda s_: "pages deploy" in s_)
+    _ok = (-1 not in (_r_gate, _r_sm, _s_sm, _smk, _dep) and _r_gate < _r_sm < _smk < _dep < _s_sm
+           and "data/lastmod.json" in _steps[_r_sm] and "data/lastmod.json" in _steps[_s_sm]
+           and "steps.gate.outputs.deploy == '1'" in _steps[_s_sm] and "success()" in _steps[_s_sm])
+    check(_ok, f"index watch baseline: daily.yml restores the published sitemap after the gate cache and saves it only after a deploy "
+               f"(steps restore gate {_r_gate}, restore sitemap {_r_sm}, smoke {_smk}, deploy {_dep}, save sitemap {_s_sm})")
+except Exception as e:
+    check(False, f"index watch baseline check crashed: {type(e).__name__}: {e}")
+
 # 1t. T13 (accessibility): a skip link to the main content on every page, named landmarks, a label on the phone search,
 # the phone rows named by their heading, no tablist without tabs
 _ax = []
@@ -573,6 +593,28 @@ try:
 except Exception as e:
     check(False, f"T05 run-does-not-crash test crashed: {type(e).__name__}: {e}")
 
+# 1s. T15 (L-022): robots.txt read as RFC 9309 says – longest rule wins (urllib.robotparser takes the first one), "*" and "$"
+# wildcards, an agent's own group replaces "*", any 4xx = no rules, 5xx / no answer = fetch nothing; pages that shut out
+# Anthropic's agents (or say Content-Signal ai-input=no) are not sent to Claude. No network in the test.
+try:
+    import robots as _rbt
+    _txt = {"https://a.fi/robots.txt": ("rules", "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\nDisallow: /*.pdf$\n"
+                                                 "\nUser-agent: ClaudeBot\nUser-agent: GPTBot\nDisallow: /\n"),
+            "https://b.fi/robots.txt": ("rules", "User-agent: *\nContent-Signal: search=yes,ai-train=no,ai-input=no\nAllow: /\n"),
+            "https://c.fi/robots.txt": ("rules", "User-agent: *\nDisallow: /\n"),
+            "https://d.fi/robots.txt": ("none", "", "403"), "https://e.fi/robots.txt": ("unreachable", "", "503"),
+            "https://f.fi/robots.txt": ("rules", "User-agent: *\nContent-Signal: search=yes,ai-train=no\nAllow: /\n")}
+    _seen_rb = []
+    _rb = _rbt.Robots(fetch=lambda u: (_seen_rb.append(u), _txt[u])[1])
+    _got = [_rb.fetch_ok("https://a.fi/wp-admin/admin-ajax.php"), _rb.fetch_ok("https://a.fi/wp-admin/x"), _rb.fetch_ok("https://a.fi/lista.pdf"),
+            _rb.fetch_ok("https://a.fi/lista.pdf?v=2"), _rb.fetch_ok("https://a.fi/lounas"), _rb.ai_ok("https://a.fi/lounas"),
+            _rb.fetch_ok("https://b.fi/lounas"), _rb.ai_ok("https://b.fi/lounas"), _rb.fetch_ok("https://c.fi/"), _rb.fetch_ok("https://c.fi/robots.txt"),
+            _rb.fetch_ok("https://d.fi/x"), _rb.ai_ok("https://d.fi/x"), _rb.fetch_ok("https://e.fi/x"), _rb.ai_ok("https://f.fi/x")]
+    check(_got == [True, False, False, True, True, False, True, False, False, True, True, True, False, True] and len(_seen_rb) == 6,
+          f"robots.txt: longest rule wins, wildcards, ClaudeBot group, Content-Signal, 4xx = no rules, 5xx = fetch nothing, one fetch per site ({_got}, {len(_seen_rb)} fetches)")
+except Exception as e:
+    check(False, f"robots.txt test crashed: {type(e).__name__}: {e}")
+
 # 2.12.: share pictures survive dishes with line breaks (Espoo's Compass rows "Lihapullia\nAurinkokuivattua …" made Pillow
 # raise "can't measure length of multiline text" -> no /jako/espoo.png, no share buttons on the Espoo pages)
 try:
@@ -755,6 +797,12 @@ with sync_playwright() as p:
         pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                         geolocation={"latitude": 60.1699, "longitude": 24.9384}, permissions=["geolocation"])
         pg.add_init_script(_fake_now % _when.isoformat())
+        if not _want:
+            # 6.12.: the list day as the visitor sees it after that morning's run. A weekend preview build carries Saturday's or
+            # Sunday's run time, and on Monday the site then rightly says "listat haettu 5.12. … – päivän päivitys tulossa";
+            # that note is not a weekend notice (it blocked the Saturday 5.12. preview run and kept Friday's lists online)
+            _wk_day = json.dumps(dict(_wkd, at=_wkd["date"] + "T04:30:00Z"))
+            pg.route("**/data/week.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=_wk_day))
         pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(4000)
         _w = pg.evaluate("({t:document.getElementById('shTitle').textContent,n:(document.querySelector('#shRows .stn')||{}).textContent||'',t3:document.getElementById('top3s').hidden,sh:Math.round(document.getElementById('sheet').getBoundingClientRect().top)})")
         if _want:
@@ -786,6 +834,10 @@ with sync_playwright() as p:
     pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 60.1685, "longitude": 24.932}, permissions=["geolocation"])
     pg.route("**/api/promo/active", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_fake)))
+    # the list day after its morning run (6.12.: a weekend preview build's Saturday run time added the "päivitys tulossa" row
+    # above the promos and pushed the sheet to 368 px – a build-time artefact, not what a weekday visitor sees)
+    _wk2_day = json.dumps(dict(_wk2, at=_wk2["date"] + "T04:30:00Z"))
+    pg.route("**/data/week.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=_wk2_day))
     # promos run on weekdays only: test on the list day itself (a weekend CI run would otherwise hide them)
     pg.add_init_script("(()=>{const T=new Date('%sT11:30:00').getTime();const O=Date;class D extends O{constructor(...a){a.length?super(...a):super(T)} static now(){return T}};window.Date=D;})()" % _wk2["date"])
     pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(5000)

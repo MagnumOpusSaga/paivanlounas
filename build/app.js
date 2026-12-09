@@ -91,7 +91,7 @@
   function M(v) { return v.ms ? v.ms[state.day] : null; }
   // the price of a lunch, not of a side dish (soup, salad, baguette, dessert count only when nothing else is priced)
   // N73 (3.12.): also starters/desserts by name, and a dish far below the menu's typical price (same as lunch_price() in build_site.py)
-  var SIDE = /keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids|osteri|oyster|antipast|bruschetta|carpaccio|jäätelö|ice cream|sorbet|vanuk|panna ?cotta|mousse|brownie|tiramisu|kiisseli/i;
+  var SIDE = /toast|panini|croissant|sämpylä|bagel|keitto|soup|salaatti|salad|patonki|baguette|voileip|sandwich|leipä|jälkiruoka|jälkkäri|dessert|alkuruoka|starter|lisuke|side dish|kahvi|coffee|pulla|leivos|smoothie|puuro|porridge|lasten|kids|osteri|oyster|antipast|bruschetta|carpaccio|jäätelö|ice cream|sorbet|vanuk|panna ?cotta|mousse|brownie|tiramisu|kiisseli/i;
   function minPrice(v) {
     var m = M(v); if (!m) return null;
     var it = m.items.filter(function (i) { return i.p && i.p >= 5 && i.p <= 25; });
@@ -171,6 +171,12 @@
     if (t >= h[0] && h[1] - t <= 45) return '<span class="soon">' + S.closes + (h[1] - t) + S.closesEnd + "</span>";
     return S.until + h[2] + S.untilEnd;
   }
+  function late(v) {
+    if (state.day !== today() || !M(v)) return 0;
+    var h = hours(v), d = new Date(), t = d.getHours() * 60 + d.getMinutes();
+    if (h && t >= h[1]) return 1.5;
+    return (!h && !minPrice(v)) ? 0.4 : 0;
+  }
   function hasDiet(v, d) { var m = M(v); return m && m.items.some(function (i) { return (i.diet || []).indexOf(d) >= 0 || (d === "Veg" && (i.diet || []).indexOf("K") >= 0); }); }
   function fmt(p) { return p ? p.toFixed(2).replace(".", ",") + " €" : ""; }
   function dist(v) { return state.me ? km(state.me, [v.y, v.x]) : null; }
@@ -244,7 +250,9 @@
       var sa = !f.stu && isStu(a) ? 1 : 0, sb = !f.stu && isStu(b) ? 1 : 0;
       if (f.cheap) return (sa - sb) || (minPrice(a) || 99) - (minPrice(b) || 99);
       if (f.pop) return (b.lk || 0) - (a.lk || 0) || a._k - b._k;
-      return (a._k + sa * 0.3) - (b._k + sb * 0.3);
+      // today: lunches still being served first; a place whose lunch is over, or that shows no price and no lunch
+      // hours (an à la carte page more than a lunch list), drops back as if it were further away (feedback 4.12. Esplanadi 14.06)
+      return (a._k + sa * 0.3 + late(a)) - (b._k + sb * 0.3 + late(b));
     });
     return out;
   }
