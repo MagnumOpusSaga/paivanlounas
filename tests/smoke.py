@@ -244,6 +244,26 @@ try:  # the watch itself: a 55 % drop blocks and keeps the saved state, a 5 % dr
 except Exception as e:
     check(False, f"index watch test crashed: {type(e).__name__}: {e}")
 
+# 1s2. T06 follow-up (9.12.): the index watch compares with the sitemap that went ONLINE. daily.yml saves data/lastmod.json in its
+# own cache (sitemap-) only after a deploy, and restores it after the gate cache (which is saved before the smoke test and may
+# hold the sitemap of a build that was stopped; 6.12. the watch compared with 1 373 instead of the published 1 431)
+try:
+    _wf = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "daily.yml")).read()
+    _steps = [("- name:" + s_) for s_ in _wf.split("- name:")[1:]]
+    _ix = lambda pred: next((i for i, s_ in enumerate(_steps) if pred(s_)), -1)
+    _r_gate = _ix(lambda s_: "cache/restore" in s_ and "key: gate-" in s_)
+    _r_sm = _ix(lambda s_: "cache/restore" in s_ and "key: sitemap-" in s_)
+    _s_sm = _ix(lambda s_: "cache/save" in s_ and "key: sitemap-" in s_)
+    _smk = _ix(lambda s_: "tests/smoke.py" in s_)
+    _dep = _ix(lambda s_: "pages deploy" in s_)
+    _ok = (-1 not in (_r_gate, _r_sm, _s_sm, _smk, _dep) and _r_gate < _r_sm < _smk < _dep < _s_sm
+           and "data/lastmod.json" in _steps[_r_sm] and "data/lastmod.json" in _steps[_s_sm]
+           and "steps.gate.outputs.deploy == '1'" in _steps[_s_sm] and "success()" in _steps[_s_sm])
+    check(_ok, f"index watch baseline: daily.yml restores the published sitemap after the gate cache and saves it only after a deploy "
+               f"(steps restore gate {_r_gate}, restore sitemap {_r_sm}, smoke {_smk}, deploy {_dep}, save sitemap {_s_sm})")
+except Exception as e:
+    check(False, f"index watch baseline check crashed: {type(e).__name__}: {e}")
+
 # 1t. T13 (accessibility): a skip link to the main content on every page, named landmarks, a label on the phone search,
 # the phone rows named by their heading, no tablist without tabs
 _ax = []
