@@ -64,6 +64,31 @@ for _r, _ds, _fs in os.walk(DIST):
                     _bad.append(f"{os.path.relpath(_r, DIST)} -> {_u}")
 check(not _bad, f"internal links on {_seen} pages all reach a built page ({len(_bad)} broken {_bad[:3]})")
 
+# 1a2. restaurant pages are honest and distinguishable (T11, L-007): a page that says "no list today" must not promise one in its
+# description, and no two restaurant pages of a language share a title tag (28 names / 82 pages had the same title 29.11.)
+_titles, _lie, _nlp, _vp = {}, [], 0, 0
+for _sub, _nomenu, _promise in (("ravintola", "Tämän päivän listaa ei ole saatavilla", "päivän lounaslista, hinnat"),
+                                ("en/restaurant", "Today&#x27;s menu is not available", "today&#x27;s lunch menu, prices")):
+    _bd = os.path.join(DIST, _sub)
+    for _s in (os.listdir(_bd) if os.path.isdir(_bd) else []):
+        _f = os.path.join(_bd, _s, "index.html")
+        if not os.path.isfile(_f):
+            continue
+        _h = open(_f, encoding="utf-8").read()
+        _t = _re.search(r"<title>(.*?)</title>", _h)
+        _d = _re.search(r'<meta name="description" content="(.*?)"', _h)
+        if not _t or not _d:
+            continue
+        _vp += 1
+        _titles.setdefault((_sub, _t.group(1)), []).append(_s)
+        _nm = _nomenu in _h or _nomenu.replace("&#x27;", "'") in _h
+        _nlp += _nm
+        if _nm and (_promise in _d.group(1) or _promise.replace("&#x27;", "'") in _d.group(1)):
+            _lie.append(f"{_sub}/{_s}")
+check(not _lie, f"restaurant pages without a list today do not promise one in the description ({len(_lie)} of {_nlp}: {_lie[:3]})")
+_dup = [(k[1], v[:2]) for k, v in _titles.items() if len(v) > 1]
+check(not _dup, f"no two restaurant pages share a title tag ({len(_dup)} shared among {_vp} pages: {_dup[:2]})")
+
 # 1b. dish-name cleaning must stay fast for every text (a backtracking regex froze the page for 18-48 s on 26.11.)
 import re as _re, subprocess, time as _time
 texts = [x for v in wk["venues"] for m in (v.get("ms") or {}).values() if m for i in m.get("items", []) for x in i.get("d", [])]

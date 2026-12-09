@@ -341,6 +341,7 @@ T = {
            "a_lists_today": "{n} listaa tänään", "a_all": "Kaikki – {c}", "a_none": "Ei osumia.", "a_loc_err": "Sijaintia ei saatu.", "lists": "listaa", "places": "paikkaa",
            "venue_h1": "{n} – lounas tänään", "venue_title": "{n} lounas tänään – lounaslista | Päivän lounas",
            "venue_desc": "{n} ({a}): päivän lounaslista, hinnat, ruokavaliot ja Oiva-arvosana.",
+           "venue_desc_nl": "{n} ({a}): ravintolan sijainti, reitti ja linkit. Tämän päivän lounaslistaa ei ole saatavilla.",
            "list_for": "Lounaslista {d}", "week": "Tämän viikon listat", "nearby_h": "Lähellä tänään", "g_reviews": "Arviot Google Mapsissa", "like": "Söin täällä – hyvä lounas", "liked": "Kiitos! Merkitty suositukseksi", "pop_n": "kävijää suosittelee (30 pv)", "nearby_p": "Lähimmät ravintolat, joilla on lounaslista {d}:", "nearby_old": "Lähellä ({d})", "nomenu": "Tämän päivän listaa ei ole saatavilla. Katso ravintolan omat sivut.",
            "src": "Lähde", "orig": "alkuperäinen lista", "oiva": "Oiva-arvosana", "oiva_rep": "Oiva-raportti", "website": "Ravintolan verkkosivu",
            "route": "Reittiohjeet", "park": "Halvin parkki lähellä (Parkpenny)", "oiva_txt": {"A": "Oivallinen", "B": "Hyvä", "C": "Korjattavaa", "D": "Huono"},
@@ -367,6 +368,7 @@ T = {
            "a_lists_today": "{n} menus today", "a_all": "All of {c}", "a_none": "No matches.", "a_loc_err": "Could not get your location.", "lists": "menus", "places": "places",
            "venue_h1": "{n} – lunch today", "venue_title": "{n} lunch today – lunch menu | Päivän lounas",
            "venue_desc": "{n} ({a}): today's lunch menu, prices, diets and Oiva food-safety rating.",
+           "venue_desc_nl": "{n} ({a}): the restaurant's location, directions and links. Today's lunch menu is not available.",
            "list_for": "Lunch menu {d}", "week": "This week's menus", "nearby_h": "Nearby today", "g_reviews": "Reviews on Google Maps", "like": "I ate here – good lunch", "liked": "Thanks! Counted as a recommendation", "pop_n": "visitors recommend (30 days)", "nearby_p": "The closest restaurants with a lunch menu on {d}:", "nearby_old": "Nearby ({d})", "nomenu": "Today's menu is not available. See the restaurant's own website.",
            "src": "Source", "orig": "original menu", "oiva": "Oiva food-safety rating", "oiva_rep": "Oiva report", "website": "Restaurant website",
            "route": "Directions", "park": "Cheapest parking nearby (Parkpenny)", "oiva_txt": {"A": "Excellent", "B": "Good", "C": "To be corrected", "D": "Poor"},
@@ -1435,6 +1437,11 @@ def main(L, out, day, preview):
                 li.append(f'<li><a href="{t["venue"].format(s=w["slug"])}">{esc(w["name"])}</a> <span class="mdish">{esc(clean_dish(w["menu"]["items"][0]["d"][0]))}</span>'
                           f'<span class="price">{fmt_price(pr) if pr else ""}</span><small>{dist_}</small></li>')
             return nearby_section("".join(li), lg)
+        # same name on several pages (28 names / 82 pages 29.11.): the title tag gets the street so that no two pages share one (L-007, T11)
+        _nc = {}
+        for v in venues:
+            if has_page(v):
+                _nc[v["name"].strip().lower()] = _nc.get(v["name"].strip().lower(), 0) + 1
         for v in venues:
             if not has_page(v):
                 continue
@@ -1466,7 +1473,8 @@ def main(L, out, day, preview):
             if lg == "fi" and ok_q:
                 CSTAT[v["city"]]["pages_if_open"] += 1
             ix = add_url(path, ok_v, [v["ms"], v["slug"] in LANDED])
-            open(f"{out}{path}index.html", "w").write(page(lg, t["venue_title"].format(n=v["name"]), t["venue_desc"].format(n=v["name"], a=v["street"]), path, alt, body, preview,
+            _vn = v["name"] + (f", {v['street']}" if _nc[v["name"].strip().lower()] > 1 and v.get("street") else "")  # dup names get the street
+            open(f"{out}{path}index.html", "w").write(page(lg, t["venue_title"].format(n=_vn), t["venue_desc" if v["menu"] else "venue_desc_nl"].format(n=v["name"], a=v["street"]), path, alt, body, preview,
                                                            f'<script type="application/ld+json">{json.dumps(jl, ensure_ascii=False)}</script>', index=ix, has_list=bool(v["menu"])))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import articles
