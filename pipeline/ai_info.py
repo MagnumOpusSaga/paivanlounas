@@ -8,7 +8,7 @@ import datetime, hashlib, json, os, re, sys, glob
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ai_reader import MODEL  # same model as the menu reader
+from ai_reader import MODEL, spend  # same model as the menu reader; T04 spend ledger
 
 BUDGET = float(os.environ.get("LOUNAS_INFO_BUDGET", "0.04"))  # USD per run for new readings; cached readings are free
 MAX_CHARS = 6000
@@ -243,6 +243,7 @@ def main(inp, days, out, landed_path=None):
     keep = (datetime.date.today() - datetime.timedelta(days=KEEP_DAYS)).isoformat()
     json.dump({h: c for h, c in cache.items() if c.get("t", "") >= keep}, open(cp, "w"), ensure_ascii=False)
     print(f"ai_info: {json.dumps(stats)} tokens in {tin[0]} out {tout[0]} ≈ ${spent[0]:.3f}", file=sys.stderr)
+    spend("info", spent[0])  # T04: into the day's AI ledger
 
 
 if __name__ == "__main__":

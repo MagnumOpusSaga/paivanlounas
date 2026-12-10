@@ -48,7 +48,27 @@ try:
 except Exception:
     st = {}
 st.update({"date": day, "lists_today": n, "lists_usual": round(usual) if usual else None, "preview": preview})
+# T04 (L-016, 09 E3): the AI spend of the whole Finnish day and month from every run (morning, midday, finder, lunch facts,
+# manual and rescue runs) – before this status.json had only the last run's reader spend. Over 2 $/day or the 55 $ month cap:
+# one issue per day / month (cost_alert). The ledger is saved by the workflow after the run (ai-spend cache).
+cost_alert = ""
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ai_spend
+    _led = ai_spend.load()
+    _sm = ai_spend.summary(_led, ai_spend.fi_day())
+    st.update({"ai_usd_day": _sm["usd_day"], "ai_usd_month": _sm["usd_month"], "ai_usd_cap_month": _sm["cap_month"], "ai_usd_parts": _sm["parts"]})
+    _parts = ", ".join(f"{k} {v:.2f} $" for k, v in _sm["parts"].items())
+    if _sm["alert_day"]:
+        cost_alert = f"Tekoälyä kului {_sm['day']} {_sm['usd_day']:.2f} $ (raja {ai_spend.DAY_ALERT:.0f} $/pv; {_parts}). Kuukausi {_sm['usd_month']:.2f} / {_sm['cap_month']:.0f} $."
+    if _sm["alert_month"]:
+        cost_alert = (cost_alert + " " if cost_alert else "") + f"Kuukauden tekoälykulu {_sm['usd_month']:.2f} $ ylitti katon {_sm['cap_month']:.0f} $ (L-016). Katon tullessa vastaan laajennuksen etsijä pysäytetään ensin (Branun päätös)."
+    if cost_alert and os.environ.get("GITHUB_REF") == "refs/heads/main":  # only main opens the issue, so only main marks it sent
+        ai_spend.save(ai_spend.mark_alerted(_led, *([_sm["day"]] if _sm["alert_day"] else []) + ([_sm["day"][:7]] if _sm["alert_month"] else [])))
+    print(f"ai spend today {_sm['usd_day']:.3f} $, month {_sm['usd_month']:.2f} $ ({_parts or 'nothing recorded'})")
+except Exception as e:
+    print("ai spend unreadable:", e)
 json.dump(st, open(sp, "w"))
 with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
-    f.write(f"deploy={'1' if deploy else '0'}\nalert={alert}\n")
+    f.write(f"deploy={'1' if deploy else '0'}\nalert={alert}\ncost_alert={cost_alert}\n")
 sys.exit(0)

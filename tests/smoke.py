@@ -406,6 +406,53 @@ try:
 except (NameError, AttributeError) as e:
     check(False, f"build_site.city_gate not testable ({e})")
 
+# 1w. T04 (L-016, 09 E3): every run's Claude spend goes into one ledger per Finnish day; status.json shows the day's and the
+# month's total; over 2 $/day or the 55 $ month cap the gate asks for ONE issue per day / month. Zero spend is not written and
+# a broken ledger never stops a run. Test branches never run the website finder.
+try:
+    import ai_spend as _sp, subprocess as _sub, tempfile as _tf3
+    with _tf3.TemporaryDirectory() as _td:
+        _lp = f"{_td}/spend.json"
+        open(_lp, "w").write("{broken")
+        _sp.add("reader", 0.5, "2026-12-03", _lp)            # broken file: starts a new ledger, no exception
+        _sp.add("sites", 0.75, "2026-12-03", _lp)
+        _sp.add("info", 0, "2026-12-03", _lp)               # nothing spent: not written
+        _s1 = _sp.summary(_sp.load(_lp), "2026-12-03")
+        _sp.add("info", 0.8, "2026-12-03", _lp)
+        _led = _sp.load(_lp)
+        _s2 = _sp.summary(_led, "2026-12-03")
+        _s3 = _sp.summary(_sp.mark_alerted(_led, "2026-12-03"), "2026-12-03")
+        _big = {f"2026-12-{d:02d}": {"reader": 1.2, "sites": 0.75} for d in range(1, 30)}
+        _s4 = _sp.summary(_big, "2026-12-29")
+        _spend_ok = (_s1["usd_day"] == 1.25 and not _s1["alert_day"] and "info" not in _s1["parts"]
+                     and _s2["usd_day"] == 2.05 and _s2["alert_day"] and not _s3["alert_day"]
+                     and _s4["usd_month"] > 55 and _s4["alert_month"] and not _s4["alert_day"])
+        # the gate itself: status.json gets the totals and GITHUB_OUTPUT a cost_alert line
+        os.makedirs(f"{_td}/g/dist/data"); os.makedirs(f"{_td}/g/data")
+        json.dump({"date": "2026-12-03", "days": ["2026-12-03"], "venues": [{"ms": {"2026-12-03": {"items": [1]}}}]}, open(f"{_td}/g/dist/data/week.json", "w"))
+        _today = _sp.fi_day()
+        json.dump({_today: {"reader": 1.5, "sites": 0.75}}, open(f"{_td}/g/data/ai_spend.json", "w"))
+        _env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_REF", "LOUNAS_SPEND_FILE")}
+        _env.update({"GITHUB_OUTPUT": f"{_td}/out.txt", "LOUNAS_SPEND_FILE": f"{_td}/g/data/ai_spend.json"})
+        _sub.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline", "quality_gate.py")],
+                 cwd=f"{_td}/g", env=_env, capture_output=True, timeout=60)
+        _gst = json.load(open(f"{_td}/g/dist/data/status.json"))
+        _gout = open(f"{_td}/out.txt").read()
+        _gate_ok = _gst.get("ai_usd_day") == 2.25 and _gst.get("ai_usd_cap_month") == 55 and "cost_alert=Tekoälyä kului" in _gout
+    check(_spend_ok and _gate_ok, f"AI spend ledger: day and month totals, one alert over 2 $/day or 55 $/month, status.json and cost_alert "
+          f"({_s1['usd_day']}, {_s2['usd_day']}, {_s2['alert_day']}, {_s3['alert_day']}, {_s4['usd_month']}, {_gst.get('ai_usd_day')}, {_gout.strip()[:80]!r})")
+except Exception as e:
+    check(False, f"AI spend ledger test crashed: {type(e).__name__}: {e}")
+_dy = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "daily.yml")).read()
+check("key: ai-spend-${{ github.run_id }}" in _dy and "steps.gate.outputs.cost_alert" in _dy
+      and "SITES_BUDGET: ${{ startsWith(github.ref, 'refs/heads/test/') && 'off'" in _dy,
+      "workflow keeps the AI spend ledger, opens the cost issue and runs test branches without the website finder (T04)")
+_stp = os.path.join(DIST, "data", "status.json")
+_stj = json.load(open(_stp)) if os.path.exists(_stp) else {}
+if "lists_today" in _stj:  # the quality gate has run (workflow): the day's AI spend is in status.json
+    check(isinstance(_stj.get("ai_usd_day"), (int, float)) and isinstance(_stj.get("ai_usd_month"), (int, float)),
+          f"status.json shows today's and this month's AI spend ({_stj.get('ai_usd_day')}, {_stj.get('ai_usd_month')})")
+
 # 1i. every open city has its cheapest / vegetarian / buffet pages, indexable and about that city only (Espoo 28.11.)
 _sm = open(os.path.join(DIST, "sitemap.xml")).read()
 for _c, _in in (("helsinki", "Helsingissä"), ("espoo", "Espoossa")):
