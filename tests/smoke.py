@@ -474,6 +474,25 @@ for _f in _glob.glob(f"{DIST}/*/index.html") + _glob.glob(f"{DIST}/lounas/**/ind
         _cl.append(os.path.relpath(_f, DIST))
 check(not _cl, f"cheapest claims say 'löytämistämme listoista' / 'on the menus we found' ({len(_cl)}: {_cl[:3]})")
 
+# 1x. T12 (07 E3): the privacy page says what the code stores. Every localStorage key the site's scripts use is described on
+# /tietosuoja/ and /en/privacy/, and the "I ate here" / favourite-star presses that /api/like stores (restaurant, day, kind,
+# daily IP hash) are named. A new key without a line on the privacy page fails here. pl_nostotesti is set only by the owner's
+# Nosto test link (?nostotesti=1), never for visitors.
+_ls_said = {"pl_fav": ("suosikkitähdet", "favourite stars"), "pl_area": ("valittu alue", "the chosen area"),
+            "pl_view": ("listanäkymä", "list view"), "pl_theme": ("tumma tila", "dark mode"),
+            "pl_like_": ("”Söin täällä” -painiketta", "“I ate here” button"), "pl_favsent_": ("ensimmäistä kertaa suosikiksi", "star a restaurant for the first time")}
+_ls_keys = set()
+for _jf in ("app.js", "m.js", "suggest.js", "promo.js"):
+    _jp = os.path.join(DIST, _jf)
+    if os.path.exists(_jp):
+        _ls_keys |= set(_re.findall(r"localStorage\.(?:get|set|remove)Item\(\s*[\"'](pl_[a-z_]+)", open(_jp).read()))
+_ls_keys.discard("pl_nostotesti")
+_pv = {lg: open(os.path.join(DIST, p_, "index.html")).read() for lg, p_ in (("fi", "tietosuoja"), ("en", "en/privacy")) if os.path.exists(os.path.join(DIST, p_, "index.html"))}
+_miss = [(k, lg) for k in sorted(_ls_keys) for i, lg in enumerate(("fi", "en")) if k not in _ls_said or _ls_said[k][i] not in _pv.get(lg, "")]
+_like = "tallennamme ravintolan, päivän ja painalluksen lajin" in _pv.get("fi", "") and "we store the restaurant, the day and the kind of press" in _pv.get("en", "")
+check(len(_pv) == 2 and len(_ls_keys) >= 6 and not _miss and _like,
+      f"privacy page describes every browser-stored key and the stored likes ({len(_ls_keys)} keys, missing {_miss[:4]}, likes {_like})")
+
 # 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
 import math as _m, collections as _col
 _wv = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]
