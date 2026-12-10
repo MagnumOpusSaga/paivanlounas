@@ -19,6 +19,37 @@
   var qs = location.search, isAd = /[?&](gclid|gbraid|wbraid)=|[?&]utm_medium=cpc/.test(qs);
   if (isAd) { var cm = (qs.match(/[?&]utm_campaign=([a-z0-9_-]{1,30})/i) || [])[1] || "gads"; q.push(["ad", (cm + ":" + (K || P)).toLowerCase().slice(0, 40)]); }
   else if (K && /(^|\.)(google|bing|duckduckgo|ecosia|yahoo|yandex|startpage|qwant)\./.test((document.referrer.split("/")[2] || ""))) q.push(["land", K]);
+  // T07 (L-013): where the visit came from, one counter per landing: "src" with the key <channel>:<m|d> (m = phone-sized screen,
+  // d = larger). Nothing is stored in the browser and nothing identifies the visitor. Channels: google, bing, direct, social, ad,
+  // pwa, push, slack, teams, reddit, linkedin, media, koe, qr-<name>, other. pwa and push are never "direct" (P2 = direct + pwa + push
+  // must not count anything twice). A click from another page of this site (same host as the referrer) is not a landing: null.
+  var SRC_OK = { google: 1, bing: 1, direct: 1, social: 1, ad: 1, pwa: 1, push: 1, slack: 1, teams: 1, reddit: 1, linkedin: 1, media: 1, koe: 1, other: 1 };
+  window.plSrcOf = function (ref, search, host, standalone, phone) {
+    var dev = phone ? ":m" : ":d", par = function (n) { var m = (search || "").match(new RegExp("[?&]" + n + "=([A-Za-z0-9_-]{1,30})(?:&|$)")); return m ? m[1].toLowerCase() : ""; };
+    var s = par("src");
+    if (s) return (SRC_OK[s] || /^qr-[a-z0-9-]{1,20}$/.test(s) ? s : "other") + dev;
+    if (standalone) return "pwa" + dev;
+    var u = par("utm_source");
+    if (u === "koe") return "koe" + dev;
+    if (u && SRC_OK[u] && u !== "direct" && u !== "pwa" && u !== "push") return u + dev;
+    if (/[?&](gclid|gbraid|wbraid)=|[?&]utm_medium=cpc/.test(search || "")) return "ad" + dev;
+    var rh = ((ref || "").split("/")[2] || "").toLowerCase().replace(/:\d+$/, "");
+    if (!rh) return "direct" + dev;
+    if (rh === (host || "").toLowerCase()) return null;
+    if (/(^|\.)google\./.test(rh)) return "google" + dev;
+    if (/(^|\.)bing\.com$/.test(rh)) return "bing" + dev;
+    if (/(^|\.)(facebook\.com|fb\.com|instagram\.com|t\.co|x\.com|twitter\.com|threads\.net)$/.test(rh)) return "social" + dev;
+    if (/(^|\.)reddit\.com$/.test(rh)) return "reddit" + dev;
+    if (/(^|\.)(linkedin\.com|lnkd\.in)$/.test(rh)) return "linkedin" + dev;
+    if (/(^|\.)slack\.com$/.test(rh)) return "slack" + dev;
+    if (/(^|\.)teams\.microsoft\.com$/.test(rh)) return "teams" + dev;
+    return "other" + dev;
+  };
+  try {
+    var sv = window.plSrcOf(document.referrer, qs, location.hostname, !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches),
+      !!(window.matchMedia && matchMedia("(max-width: 700px)").matches));
+    if (sv) q.push(["src", sv.slice(0, 40)]);
+  } catch (e) {}
   function kind(a) {
     var k = a.getAttribute("data-ev"); if (k) return k;
     if (a.closest(".nearby")) return "nearby";

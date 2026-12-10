@@ -493,6 +493,14 @@ _like = "tallennamme ravintolan, päivän ja painalluksen lajin" in _pv.get("fi"
 check(len(_pv) == 2 and len(_ls_keys) >= 6 and not _miss and _like,
       f"privacy page describes every browser-stored key and the stored likes ({len(_ls_keys)} keys, missing {_miss[:4]}, likes {_like})")
 
+# 1x2. T07 (L-013): the visit-source counter. /api/e accepts the "src" kind and the privacy page names the counter (fi + en).
+# The classifier itself (window.plSrcOf) is checked in the browser below: pwa and push are never "direct".
+_e_js = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "functions", "api", "e.js")).read()
+_m_js = open(os.path.join(DIST, "m.js")).read() if os.path.exists(os.path.join(DIST, "m.js")) else ""
+_src_said = "tuliko käynti hakukoneesta" in _pv.get("fi", "") and "whether a visit came from a search engine" in _pv.get("en", "")
+check('"src"' in _e_js and "plSrcOf" in _m_js and '["src"' in _m_js and _src_said,
+      f"visit-source counter: /api/e takes 'src', m.js sends it, privacy page says so ({'"src"' in _e_js}, {'plSrcOf' in _m_js}, {_src_said})")
+
 # 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
 import math as _m, collections as _col
 _wv = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]
@@ -783,6 +791,22 @@ with sync_playwright() as p:
     nc = pg.evaluate("document.querySelectorAll('.cards .card').length")
     check(pg.evaluate("document.querySelector('.app').classList.contains('sheetfull')") and nc >= 5, f"pulled-up sheet shows cards ({nc})")
     check(not errs, f"phone front page JS errors: {errs[:3]}")
+    _cases = [(("https://www.google.com/", "", "paivanlounas.fi", False, True), "google:m"),
+              (("", "", "paivanlounas.fi", False, False), "direct:d"),
+              (("", "?src=pwa", "paivanlounas.fi", False, True), "pwa:m"),
+              (("", "", "paivanlounas.fi", True, True), "pwa:m"),
+              (("", "?src=push", "paivanlounas.fi", False, False), "push:d"),
+              (("https://paivanlounas.fi/lounas/kallio/", "", "paivanlounas.fi", False, True), None),
+              (("", "?gclid=abc", "paivanlounas.fi", False, True), "ad:m"),
+              (("https://l.facebook.com/", "", "paivanlounas.fi", False, True), "social:m"),
+              (("", "?utm_source=koe", "paivanlounas.fi", False, False), "koe:d"),
+              (("", "?src=qr-hki", "paivanlounas.fi", False, False), "qr-hki:d"),
+              (("", "?src=whatever", "paivanlounas.fi", False, False), "other:d"),
+              (("https://www.bing.com/search?q=lounas", "", "paivanlounas.fi", False, False), "bing:d"),
+              (("https://example.org/a", "", "paivanlounas.fi", False, True), "other:m")]
+    _got = [pg.evaluate("a => window.plSrcOf(...a)", c[0]) for c in _cases]
+    _badsrc = [(c[0][:3], g, c[1]) for c, g in zip(_cases, _got) if g != c[1]]
+    check(not _badsrc, f"visit source classes (pwa/push never direct; same-site click is no landing): {_badsrc[:3]}")
 
     # phone in dark mode still gets the light page and map (feedback 27.11.: dark map hard to read outdoors)
     pg, errs = page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark")
