@@ -974,6 +974,19 @@ with sync_playwright() as p:
     pg.click(".list [data-clear]"); pg.wait_for_timeout(700)
     nl2 = pg.evaluate("document.querySelectorAll('.list>li[data-i]').length")
     check(nl2 >= 20 and pg.input_value("#q") == "", f"desktop: clear filters brings the list back ({nl2} rows)")
+    # 11.12.: a place name typed in the search box + Enter moves the map there and lists that area's lunches (geocoder mocked)
+    _wkp = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]
+    _tv = next((v for v in _wkp if v.get("ms") and v.get("y") and v["y"] < 60.25 and v["x"] < 25.1 and v["x"] > 24.6), None)
+    if _tv:
+        pg.route("**/api/geo*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"places": [{"n": "Testipaikka", "s": "", "y": _tv["y"], "x": _tv["x"]}]})))
+        pg.fill("#q", "zzkirjastoxx"); pg.press("#q", "Enter"); pg.wait_for_timeout(1800)
+        _fi = pg.evaluate("(()=>{const l=document.querySelector('.list>li[data-i]');return l?l.getAttribute('data-i'):''})()")
+        _fv = next((v for v in _wkp if v["i"] == _fi), None)
+        _dd = ((_fv["y"] - _tv["y"]) ** 2 * 111 ** 2 + ((_fv["x"] - _tv["x"]) * 55) ** 2) ** 0.5 if _fv else 99
+        check(_fv is not None and _dd < 0.6, f"desktop: place search moves the map to the place and lists its lunches first (nearest row {_dd:.2f} km away)")
+        pg.unroute("**/api/geo*")
+        pg.click(".list [data-clear]") if pg.query_selector(".list [data-clear]") else None
+        pg.fill("#q", ""); pg.wait_for_timeout(500)
     # 1.12.: a click on a list row / one of the three picks opened the map popup and the pin redraw closed it 0.5 s later
     pg.click(".list>li[data-i] >> nth=2"); pg.wait_for_timeout(1800)
     pop = pg.evaluate("[...document.querySelectorAll('.leaflet-popup a')].map(a=>a.textContent.trim()).join('|')")

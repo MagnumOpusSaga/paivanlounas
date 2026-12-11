@@ -319,7 +319,7 @@
         return '<button type="button" class="btn ghost" data-dgo="' + esc(x[0]) + '">' + esc(btn(x[0])) + " · " + x[1] + "</button>"; }).join("") + "</p>" : "") + "</li>";
   }
   function clearFilters() {
-    state.q = ""; ["q", "q2"].forEach(function (id) { var e = $(id); if (e) e.value = ""; });
+    state.q = ""; ["q", "q2"].forEach(function (id) { var e = $(id); if (e) e.value = ""; }); clearPlace();
     state.cat = null; Object.keys(state.f).forEach(function (k) { if (k !== "menu") state.f[k] = false; });
     document.querySelectorAll("[data-f]").forEach(function (x) { x.classList.toggle("on", !!state.f[x.getAttribute("data-f")]); });
     document.querySelectorAll("[data-cat]").forEach(function (x) { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
@@ -354,7 +354,7 @@
       if (wide.matches) {
         mk.bindPopup(function () { return '<div class="pop">' + head(v) + menuHtml(v, false) + "</div>"; }, { maxWidth: 320, autoPanPadding: [40, 40] });
         mk.on("popupopen", function () { select(v.i); });
-      } else mk.on("click", function () { if (sheetOn()) { setSheet("full"); setTimeout(function () { toCard(v.i); }, 60); } else showCard(v); });
+      } else mk.on("click", function () { if (sheetOn()) openCard(v.i); else showCard(v); });
       mk.addTo(layer); state.byId[v.i] = mk;
     });
     if (state.f.menu && z >= 16 && !state.q && !state.cat) {
@@ -496,7 +496,7 @@
     var m = state.byId[id]; if (!m) return;
     goTo(m.getLatLng(), Math.max(map.getZoom(), 16));
     if (wide.matches) m.openPopup();
-    else if (sheetOn()) { setSheet("full"); setTimeout(function () { toCard(id); }, 60); }
+    else if (sheetOn()) openCard(id);
     else { var v = state.data.find(function (x) { return x.i === id; }); if (v) showCard(v); }
   }
   // ---- phone: map with a bottom sheet; pulled up it becomes a card carousel (design 3 + 2, Branu 26.11.) ----
@@ -523,9 +523,16 @@
   }
   addEventListener("resize", function () { if (sheetOn()) sheetH(state.sheet === "full" ? fullH() : peekH()); setTimeout(fixMapSize, 50); });
   function setSheet(st) {
-    state.sheet = st; main.classList.toggle("sheetfull", st === "full");
+    var was = state.sheet; state.sheet = st; main.classList.toggle("sheetfull", st === "full");
     sheetH(st === "full" ? fullH() : peekH());
-    if (st === "full") renderCards(state.lastList || []);
+    if (st === "full" && was !== "full") renderCards(state.lastList || []);  // already full: the cards stay as they are (no re-render, no jump to card 1)
+    else if (st === "full") fitFull();
+  }
+  // 11.12.: a tap on a map pin / a row opens the sheet and goes straight to that place's card. Before, the cards were first drawn from
+  // card 1 (the map flew to the nearest place, sometimes km away) and only then to the tapped one.
+  function openCard(id) {
+    state.holdPan = true; setSheet("full");
+    setTimeout(function () { state.holdPan = false; toCard(id); }, 60);
   }
   function walkTxt(v) { var d = dist(v); return d == null ? (v.d || "") : (d < 2.5 ? Math.max(1, Math.round(d * 1000 / 80)) + S.walk : distTxt(d)); }
   function priceTxt(v) { return fmt(minPrice(v)); }
@@ -559,7 +566,15 @@
         (k % 6 === 5 ? adHtml("card", "article") : "");
     }).join("");
     fillAds(cardsEl); if (window.plMarkLiked) window.plMarkLiked(cardsEl);
-    cardsEl.scrollLeft = 0; cardPos(0);
+    cardsEl.scrollLeft = 0; cardPos(0); fitFull();
+  }
+  // full sheet = only as tall as the tallest card (no empty gap between the text and the price; the map gets the rest)
+  function fitFull() {
+    if (state.sheet !== "full") return;
+    var mx = 0; Array.prototype.forEach.call(cardsEl.children, function (c) { mx = Math.max(mx, c.offsetHeight); });
+    if (!mx) return;
+    var nat = sheet.offsetHeight - cardsEl.offsetHeight + mx + 12;
+    sheetH(Math.max(250, Math.min(fullH(), nat)));
   }
   function cardPos(k) {
     var LL = state.cards || [];
@@ -567,8 +582,9 @@
     var v = LL[k]; if (!v) return;
     select(v.i);
     var m = state.byId[v.i];
-    if (m && state.sheet === "full") {
-      var strip = Math.max(60, innerHeight - sheet.offsetHeight - (hdr ? hdr.offsetHeight : 56));
+    if (m && state.sheet === "full" && !state.holdPan) {
+      var shH = parseInt(document.documentElement.style.getPropertyValue("--sheet-h"), 10) || sheet.offsetHeight;  // the height it is growing to, not mid-animation
+      var strip = Math.max(60, innerHeight - shH - (hdr ? hdr.offsetHeight : 56));
       var pt = map.latLngToContainerPoint(m.getLatLng()), want = L.point(map.getSize().x / 2, strip / 2);
       state.quiet = true; map.panBy(pt.subtract(want), { animate: true });
     }
@@ -591,7 +607,7 @@
   $("shTitle").addEventListener("click", function () { setSheet(state.sheet === "full" ? "peek" : "full"); });
   $("shRows").addEventListener("click", function (e) {
     var b = e.target.closest("[data-k]"); if (!b) return;
-    var v = (state.peek || [])[+b.getAttribute("data-k")]; setSheet("full"); if (v) setTimeout(function () { toCard(v.i); }, 50);
+    var v = (state.peek || [])[+b.getAttribute("data-k")]; if (v) openCard(v.i); else setSheet("full");
   });
   var y0 = null, h0 = 0, moved = false;
   sheet.addEventListener("touchstart", function (e) {
@@ -705,7 +721,49 @@
     });
   });
   var qt, mt;
-  $("q").addEventListener("input", function (e) { clearTimeout(qt); qt = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 150); });
+  $("q").addEventListener("input", function (e) { clearTimeout(qt); clearTimeout(gt); clearPlace(); qt = setTimeout(function () { state.q = e.target.value.trim(); render(); autoPlace(state.q); }, 150); });
+  // ---- place search (11.12.2026): type "kansalliskirjasto" → the map goes there and shows that area's lunches.
+  // Order: an area we know (Kamppi, Tapiola ...) → a restaurant whose name starts with the text (plain filter) → the place name via /api/geo.
+  var gt, geoSeq = 0, placeMk = null;
+  function clearPlace() { if (placeMk) { map.removeLayer(placeMk); placeMk = null; } }
+  function areaNamed(q) { q = q.toLowerCase(); return AREAS.filter(function (x) { return x[0].toLowerCase() === q; })[0]; }
+  function jumpPlace(p) {
+    var ll = [p.y, p.x]; clearPlace();
+    state.q = ""; state.me = null; state.cat = null;
+    placeMk = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 3, fillColor: "#c2410c", fillOpacity: 1 }).addTo(map)
+      .bindTooltip(esc(p.n), { permanent: true, direction: "top", offset: [0, -8] });
+    var n5 = 0, n10 = 0;
+    state.data.forEach(function (v) { if (!M(v)) return; var d = km(ll, [v.y, v.x]); if (d < 0.5) n5++; if (d < 1) n10++; });
+    goTo(ll, n5 >= 5 ? 16 : n10 >= 5 ? 15 : 14);  // zoom out a step where there are few lunches around
+    if (state.view === "list") setView(wide.matches ? "split" : "map");
+    setTimeout(render, 150);
+  }
+  function findPlace(q) {
+    var a = areaNamed(q);
+    if (a) { jumpPlace({ n: a[0], y: a[1], x: a[2] }); return; }
+    var my = ++geoSeq, c = map.getCenter();
+    fetch("/api/geo?q=" + encodeURIComponent(q) + "&lat=" + c.lat.toFixed(2) + "&lon=" + c.lng.toFixed(2))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (my !== geoSeq || !d || !d.places || !d.places.length || $("q").value.trim() !== q) return;  // the user kept typing
+        jumpPlace(d.places[0]);
+      }).catch(function () {});
+  }
+  // while typing: jump by itself for a known area, or when nothing at all matches the text (a place, not a restaurant or dish)
+  function autoPlace(q) {
+    clearTimeout(gt); if (q.length < 3) return;
+    if (areaNamed(q)) { findPlace(q); return; }
+    gt = setTimeout(function () { if (state.q === q && !filtered().length) findPlace(q); }, 450);
+  }
+  // Enter: a restaurant name that starts with the text stays a plain filter, anything else is searched as a place
+  function onEnter(e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault(); clearTimeout(gt);
+    var q = $("q").value.trim(), ql = q.toLowerCase();
+    if (q.length >= 3 && (areaNamed(q) || !state.data.some(function (v) { return nameRank(v.n, ql) === 0; }))) findPlace(q);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  $("q").addEventListener("keydown", onEnter); $("q2").addEventListener("keydown", onEnter);
   function resort() { if (state.me || !state.data.length) return; clearTimeout(mt); mt = setTimeout(function () { var l = filtered(); renderTop3(l); if (state.view !== "list") renderList(l); if (state.sheet !== "full") renderSheet(l); }, 250); }
   map.on("dragend", resort);
   map.on("zoomend", function () { if (state.quiet) return; resort(); });
