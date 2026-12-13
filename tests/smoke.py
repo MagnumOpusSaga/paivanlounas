@@ -470,6 +470,53 @@ try:
           f"month cap: finder stops first (own share / 80 %), lunch facts at the cap, reader never, broken ledger lets steps go on ({_a} {_b} {_c} {_d} {_e} {_f} wired={_wired})")
 except Exception as e:
     check(False, f"AI month gate test crashed: {type(e).__name__}: {e}")
+# 1x. T18 (L-014): PWA phase 1 – a valid manifest on the app pages only, no notifications, and the service worker never serves an old
+# day as today's list (run in node with stubs: online, offline with today in the saved copy, offline with an old copy, /api/ and POST untouched)
+try:
+    import subprocess as _sub2, textwrap as _tw
+    _mf = json.load(open(f"{DIST}/manifest.webmanifest"))
+    _ico = {i["sizes"]: i["src"] for i in _mf.get("icons", [])}
+    _mf_ok = (_mf.get("display") == "standalone" and _mf.get("start_url") == "/?src=pwa" and _mf.get("scope") == "/"
+              and _mf.get("name") and "192x192" in _ico and "512x512" in _ico and all(os.path.isfile(DIST + v) for v in _ico.values()))
+    _lk = lambda f: 'rel="manifest"' in open(f"{DIST}/{f}", encoding="utf-8").read()
+    _pages_ok = _lk("index.html") and _lk("en/index.html") and not _lk("tietosuoja/index.html")
+    _swsrc = open(f"{DIST}/sw.js", encoding="utf-8").read()
+    _no_push = not any(w in _swsrc for w in ("showNotification", "PushManager", 'addEventListener("push"', "Notification."))
+    _js = _tw.dedent("""
+        const fs = require("fs"), vm = require("vm");
+        const src = fs.readFileSync(process.argv[2], "utf8");
+        const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki" }).format(new Date());
+        const store = {}; let online = true, netBody = JSON.stringify({ days: [today] });
+        const listeners = {};
+        const caches = { open: async () => ({ add: async () => {}, put: async (r, res) => { store[r.url] = res; } }), keys: async () => [], delete: async () => true,
+          match: async (r) => { const h = store[typeof r === "string" ? "https://x.test" + r : r.url]; return h ? h.clone() : undefined; } };
+        const ctx = { self: { addEventListener: (t, f) => { listeners[t] = f; }, location: { origin: "https://x.test" }, skipWaiting: () => {}, clients: { claim: () => {} } },
+          caches, URL, Response, Intl, Date, Promise,
+          fetch: async (r) => { if (!online) throw new Error("offline"); return new Response(netBody, { status: 200 }); } };
+        vm.createContext(ctx); vm.runInContext(src, ctx);
+        const ask = async (url, method, mode) => { let p = null; const e = { request: { url: "https://x.test" + url, method: method || "GET", mode: mode || "cors" }, respondWith: (x) => { p = x; } };
+          listeners.fetch(e); return p ? await p : "untouched"; };
+        (async () => {
+          const out = {};
+          const a = await ask("/data/week.json"); out.online = a.status;                      // saved on the way
+          online = false;
+          const b = await ask("/data/week.json"); out.offline_today = b.status;               // copy has today
+          store["https://x.test/data/week.json"] = new Response(JSON.stringify({ days: ["2020-01-01"] }));
+          const c = await ask("/data/week.json"); out.offline_old = c.status;                 // an old copy is not today's list
+          out.api = await ask("/api/e"); out.post = await ask("/data/week.json", "POST");
+          out.cross = await (async () => { let p = null; listeners.fetch({ request: { url: "https://tiles.test/a.png", method: "GET" }, respondWith: (x) => { p = x; } }); return p ? "handled" : "untouched"; })();
+          console.log(JSON.stringify(out));
+        })();
+    """)
+    _jp = os.path.join(os.environ.get("TMPDIR", "/tmp"), "pl_sw_test.js")
+    open(_jp, "w").write(_js)
+    _r = _sub2.run(["node", _jp, f"{DIST}/sw.js"], capture_output=True, text=True, timeout=60)
+    _o = json.loads(_r.stdout.strip().splitlines()[-1]) if _r.stdout.strip() else {}
+    _sw_ok = _o == {"online": 200, "offline_today": 200, "offline_old": 503, "api": "untouched", "post": "untouched", "cross": "untouched"}
+    check(_mf_ok and _pages_ok and _no_push and _sw_ok,
+          f"PWA phase 1: manifest ok {_mf_ok}, linked on / and /en/ only {_pages_ok}, no notifications {_no_push}, offline copy only if it has today {_o} {_r.stderr[:120]!r}")
+except Exception as e:
+    check(False, f"PWA test crashed: {type(e).__name__}: {e}")
 _dy = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "daily.yml")).read()
 check("key: ai-spend-${{ github.run_id }}" in _dy and "steps.gate.outputs.cost_alert" in _dy
       and "SITES_BUDGET: ${{ startsWith(github.ref, 'refs/heads/test/') && 'off'" in _dy,
@@ -818,6 +865,19 @@ with sync_playwright() as p:
     nc = pg.evaluate("document.querySelectorAll('.cards .card').length")
     check(pg.evaluate("document.querySelector('.app').classList.contains('sheetfull')") and nc >= 5, f"pulled-up sheet shows cards ({nc})")
     check(not errs, f"phone front page JS errors: {errs[:3]}")
+    # T18 (L-014): the service worker registers; the install hint comes only after the visitor's own star tap, only when the browser
+    # offers installing, and "Add" opens the browser's own install prompt
+    _sw = pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>!!r).catch(()=>false)")
+    pg.evaluate("()=>{const e=new Event('beforeinstallprompt',{cancelable:true}); e.prompt=()=>{window.__prompted=1}; window.dispatchEvent(e)}")
+    _h0 = pg.evaluate("!!document.getElementById('pwahint')")
+    pg.evaluate("()=>{const b=document.querySelector('[data-fav]'); if(b) b.click()}")
+    pg.wait_for_timeout(300)
+    _h1 = pg.evaluate("!!document.getElementById('pwahint')")
+    pg.evaluate("()=>{const b=document.querySelector('#pwahint .pwayes'); if(b) b.click()}")
+    _h2 = pg.evaluate("[!!document.getElementById('pwahint'), !!window.__prompted]")
+    _e2 = [x for x in errs if "Failed to fetch" not in x]  # the star sends /api/like, which the test aborts on purpose
+    check(_sw and not _h0 and _h1 and _h2 == [False, True] and not _e2,
+          f"PWA: service worker registered {_sw}, no hint before a star ({_h0}), hint after it ({_h1}), Add opens the install prompt ({_h2}), errors {_e2[:2]}")
     _cases = [(("https://www.google.com/", "", "paivanlounas.fi", False, True), "google:m"),
               (("", "", "paivanlounas.fi", False, False), "direct:d"),
               (("", "?src=pwa", "paivanlounas.fi", False, True), "pwa:m"),

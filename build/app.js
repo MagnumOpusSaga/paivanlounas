@@ -4,14 +4,14 @@
   var LG = main ? main.getAttribute("data-lang") : "fi";
   var S = {
     fi: { n: " ravintolaa", menu: " – lista", nomenu: "Ei listaa tälle päivälle.", site: "Ravintolan sivu", src: "Lähde", orig: "alkuperäinen",
-          wrong: "Väärä tieto?", wrongOk: "Kiitos ilmoituksesta!", onmap: "Kartalla", more: "Näytä lisää", empty: "Ei osumia tältä päivältä.", clear: "Poista suodattimet", otherDays: "Osumia muina päivinä:", park: "Parkki lähellä",
+          pwaTxt: "Haluatko lounaslistan kotinäytölle?", pwaBtn: "Lisää", pwaNo: "Ei nyt", pwaIos: "Lisää kotinäytölle: Jaa-painike → Lisää Koti-valikkoon.", wrong: "Väärä tieto?", wrongOk: "Kiitos ilmoituksesta!", onmap: "Kartalla", more: "Näytä lisää", empty: "Ei osumia tältä päivältä.", clear: "Poista suodattimet", otherDays: "Osumia muina päivinä:", park: "Parkki lähellä",
           like: "Söin täällä – hyvä lounas", liked: "Kiitos! Merkitty suositukseksi", pop: " suosittelee", none: "Ei osumia tällä valinnalla. Kokeile toista suodatinta tai siirrä karttaa.", ad: "Mainos", shN: " lounasta tänään", shNme: " lounasta tänään", route2: "Reitti", open2: "Lista ja tiedot", venue: "/ravintola/", noloc: "Sijaintia ei saatu.", close: "Sulje", walk: " min kävely", until: "auki ", untilEnd: " asti", closes: "sulkeutuu ", closesEnd: " min päästä", ended: "lounas päättynyt", opens: "lounas ", t3me: "Kolme hyvää lähelläsi",
           t3map: "Kolme hyvää tällä alueella", route: "Reitti", loc: "Näytä sijaintini", fav: "Lisää suosikiksi", unfav: "Poista suosikeista", near: "lähintä näkyvissä", nofav: "Ei vielä suosikkeja – lisää niitä tähdestä ravintolan nimen vierestä.",
           stuTag: "Opiskelijaravintola", areasH: "Valitse alue", areasMine: "oma alue", nolistDot: "Ei päivän listaa – katso tiedot", wd: ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"], pp: "https://parkpenny.com/",
           stWk: "Arkilounaat jatkuvat maanantaina", upd: "päivitetty klo {t}", updOld: "listat haettu {d} klo {t} – päivän päivitys tulossa", stDay: "Päivän listat päivittyvät aamulla", stPre: "Viikonloppu · ", stFrom: "alla {d} listat", stFrom0: "Alla {d} listat", stAhead: "alla {d} ennakkolistat – loput päivittyvät maanantaiaamuna",
           gen: ["sunnuntain", "maanantain", "tiistain", "keskiviikon", "torstain", "perjantain", "lauantain"] },
     en: { n: " restaurants", menu: " – with menu", nomenu: "No menu for this day.", site: "Restaurant website", src: "Source", orig: "original",
-          wrong: "Wrong info?", wrongOk: "Thanks for letting us know!", onmap: "On map", more: "Show more", empty: "No matches for this day.", clear: "Clear filters", otherDays: "Matches on other days:", park: "Parking nearby",
+          pwaTxt: "Want the lunch list on your home screen?", pwaBtn: "Add", pwaNo: "Not now", pwaIos: "Add to home screen: Share button → Add to Home Screen.", wrong: "Wrong info?", wrongOk: "Thanks for letting us know!", onmap: "On map", more: "Show more", empty: "No matches for this day.", clear: "Clear filters", otherDays: "Matches on other days:", park: "Parking nearby",
           like: "I ate here – good lunch", liked: "Thanks! Counted as a recommendation", pop: " recommend", none: "Nothing with this choice. Try another filter or move the map.", ad: "Advertisement", shN: " lunches today", shNme: " lunches today", route2: "Directions", open2: "Menu and details", venue: "/en/restaurant/", noloc: "Could not get your location.", close: "Close", walk: " min walk", until: "open until ", untilEnd: "", closes: "closes in ", closesEnd: " min", ended: "lunch over", opens: "lunch ", t3me: "Three good picks near you",
           t3map: "Three good picks in this area", route: "Directions", loc: "Show my location", fav: "Add to favourites", unfav: "Remove from favourites", near: "nearest shown", nofav: "No favourites yet – add them with the star next to a restaurant name.",
           stuTag: "Student restaurant", areasH: "Pick an area", areasMine: "your area", nolistDot: "No menu today – see details", wd: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], pp: "https://parkpenny.com/en/",
@@ -671,7 +671,7 @@
     var b = e.target.closest("[data-fav]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     var id = b.getAttribute("data-fav");
-    if (favs[id]) delete favs[id]; else { favs[id] = 1; if (window.plFavSent) window.plFavSent(id); }
+    if (favs[id]) delete favs[id]; else { favs[id] = 1; if (window.plFavSent) window.plFavSent(id); installHint(); }
     saveFavs();
     document.querySelectorAll('[data-fav="' + CSS.escape(id) + '"]').forEach(function (x) {
       var on = !!favs[id]; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on);
@@ -814,6 +814,25 @@
     L.DomEvent.on(locBtn, "click", function (e) { L.DomEvent.preventDefault(e); locate(false); });
     return d; } });
   new Loc().addTo(map);
+  // T18 (L-014): PWA phase 1. The service worker only keeps files (and never shows an old day as today's list, see /sw.js).
+  // The install hint comes only after the visitor's own act (a star) and at most once per page view: no counter, nothing stored.
+  var installEv = null, hintShown = false;
+  var standalone = !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEv = e; });
+  window.addEventListener("appinstalled", function () { var h = document.getElementById("pwahint"); if (h) h.remove(); installEv = null; });
+  function installHint() {
+    if (hintShown || standalone) return;
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+    if (!installEv && !ios) return;
+    hintShown = true;
+    var h = document.createElement("div"); h.id = "pwahint"; h.className = "pwahint"; h.setAttribute("role", "status");
+    h.innerHTML = '<span>' + esc(installEv ? S.pwaTxt : S.pwaIos) + '</span>' + (installEv ? '<button type="button" class="pwayes">' + esc(S.pwaBtn) + '</button>' : "") + '<button type="button" class="pwano">' + esc(S.pwaNo) + '</button>';
+    h.querySelector(".pwano").addEventListener("click", function () { h.remove(); });
+    var y = h.querySelector(".pwayes");
+    if (y) y.addEventListener("click", function () { var ev = installEv; installEv = null; h.remove(); if (ev) { ev.prompt(); } });
+    document.body.appendChild(h);
+  }
   fetch("/data/week.json").then(function (r) { return r.json(); }).then(function (d) {
     state.data = d.venues; state.days = d.days; state.at = d.at; setTimeout(function () { try { cityH1(); } catch (e) {} }, 0);
     var nPop = d.venues.filter(function (v) { return v.lk; }).length;
