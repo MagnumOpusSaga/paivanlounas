@@ -443,6 +443,33 @@ try:
           f"({_s1['usd_day']}, {_s2['usd_day']}, {_s2['alert_day']}, {_s3['alert_day']}, {_s4['usd_month']}, {_gst.get('ai_usd_day')}, {_gout.strip()[:80]!r})")
 except Exception as e:
     check(False, f"AI spend ledger test crashed: {type(e).__name__}: {e}")
+# 1w2. T38 (L-016, L-018): when the month's AI cap comes near, the website finder stops first (its own 23 $ share or 80 % of the cap),
+# lunch facts stop at the cap, the menu reader is never stopped here; a broken ledger lets every step go on; the steps ask the gate
+try:
+    import ai_spend as _sp2, tempfile as _tf4
+    with _tf4.TemporaryDirectory() as _td2:
+        _lp2 = f"{_td2}/spend.json"
+        _dd = "2026-12-20"
+        _mk = lambda **kw: json.dump({"2026-12-10": kw}, open(_lp2, "w"))
+        _mk(reader=1.0, sites=5.0, info=0.5)
+        _a = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]           # a low month: all go on
+        _mk(reader=10.0, sites=23.0, info=1.0)                                              # finder's own share used (34 $ of 55)
+        _b = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]
+        _mk(reader=30.0, sites=15.0, info=1.0)                                              # 46 $ > 80 % of the cap, finder's share not used
+        _c = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]
+        _mk(reader=40.0, sites=10.0, info=6.0)                                              # 56 $ over the cap: facts stop too, reader goes on
+        _d = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]
+        json.dump({"2026-11-20": {"reader": 60.0}}, open(_lp2, "w"))                        # last month's spend does not count
+        _e = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]
+        open(_lp2, "w").write("{broken")
+        _f = [_sp2.allowed(x, _dd, _lp2)[0] for x in ("sites", "info", "reader")]
+    _src = {n: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline", n)).read() for n in ("find_sites_ai.py", "ai_info.py")}
+    _wired = 'ai_spend.allowed("sites")' in _src["find_sites_ai.py"] and 'ai_spend.allowed("info")' in _src["ai_info.py"] and "spent[0] >= budget" in _src["ai_info.py"]
+    check(_a == [True] * 3 and _b == [False, True, True] and _c == [False, True, True] and _d == [False, False, True] and _e == [True] * 3
+          and _f == [True] * 3 and _wired,
+          f"month cap: finder stops first (own share / 80 %), lunch facts at the cap, reader never, broken ledger lets steps go on ({_a} {_b} {_c} {_d} {_e} {_f} wired={_wired})")
+except Exception as e:
+    check(False, f"AI month gate test crashed: {type(e).__name__}: {e}")
 _dy = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "daily.yml")).read()
 check("key: ai-spend-${{ github.run_id }}" in _dy and "steps.gate.outputs.cost_alert" in _dy
       and "SITES_BUDGET: ${{ startsWith(github.ref, 'refs/heads/test/') && 'off'" in _dy,

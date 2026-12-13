@@ -129,6 +129,15 @@ def main(reg_path, found_path, landed_path=None):
         print("find_sites_ai: no ANTHROPIC_API_KEY, skipping", file=sys.stderr)
         return
     budget = float(os.environ.get("SITES_BUDGET", "0.75"))
+    try:  # T38 (L-016): the finder is the first to stop when the month's AI cap comes near
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ai_spend
+        _ok, _why = ai_spend.allowed("sites")
+    except Exception:
+        _ok, _why = True, ""
+    if not _ok:
+        print("find_sites_ai: stopped for this month's cap -", _why, flush=True)
+        return
     reg = []
     for rp in reg_path.split(","):  # one or more registries (Helsinki, Espoo, …)
         if os.path.exists(rp):
