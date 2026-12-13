@@ -16,6 +16,12 @@ DAY_ALERT = float(os.environ.get("LOUNAS_AI_DAY_ALERT", "2"))     # 09 E3 / L-01
 MONTH_CAP = float(os.environ.get("LOUNAS_AI_MONTH_CAP", "55"))    # L-016: Anthropic total 55 $/month (Dec–Jan)
 KEEP_DAYS = 70
 PARTS = ("reader", "info", "sites")
+# T38 (L-016, L-018): what happens when the month's cap comes near. "When the cap comes, the expansion finder stops first and the
+# base run last": the finder stops at its own share of the month (23 $) or when the month passes 80 % of the cap; the lunch
+# facts stop at the cap; the menu reader is never stopped here (an empty day is worse than an overrun – the issue alert asks
+# for a decision instead). Cached readings stay free everywhere. LOUNAS_AI_MONTH_GATE=off switches the stops off for one run.
+SITES_SHARE = float(os.environ.get("LOUNAS_AI_SITES_SHARE", "23"))
+SITES_STOP_AT = 0.8   # of the month cap
 
 
 def path():
@@ -71,6 +77,30 @@ def summary(led, day):
             "parts": {k: v for k, v in (led.get(day) or {}).items() if k in PARTS},
             "alert_day": usd_day > DAY_ALERT and day not in sent,
             "alert_month": usd_month > MONTH_CAP and month not in sent}
+
+
+def allowed(part, day=None, p=None):
+    """(True, '') or (False, why): may this step spend new money this run? Never raises (a broken ledger lets the run go on)."""
+    try:
+        if os.environ.get("LOUNAS_AI_MONTH_GATE", "on") == "off":
+            return True, ""
+        led = load(p)
+        day = day or fi_day()
+        month = day[:7]
+        total = summary(led, day)["usd_month"]
+        if part == "sites":
+            own = round(sum((r or {}).get("sites", 0) for k, r in led.items() if not k.startswith("_") and k[:7] == month), 4)
+            if own >= SITES_SHARE:
+                return False, f"the finder's month share is used ({own:.2f} / {SITES_SHARE:.0f} $)"
+            if total >= MONTH_CAP * SITES_STOP_AT:
+                return False, f"the month is at {total:.2f} $ of the {MONTH_CAP:.0f} $ cap (finder stops at {SITES_STOP_AT:.0%})"
+        elif part == "info":
+            if total >= MONTH_CAP:
+                return False, f"the month passed the {MONTH_CAP:.0f} $ cap ({total:.2f} $)"
+        return True, ""
+    except Exception as e:
+        print("ai_spend: gate unreadable, allowing:", e, file=sys.stderr)
+        return True, ""
 
 
 def mark_alerted(led, *keys):

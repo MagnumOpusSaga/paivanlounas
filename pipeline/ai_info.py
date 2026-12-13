@@ -199,6 +199,14 @@ def main(inp, days, out, landed_path=None):
     slug_of = lambda v: re.sub(r"[^a-z0-9]+", "-", (v.get("name") or "").lower()).strip("-")[:40]
     todo.sort(key=lambda kv: (not any(slug_of(kv[1]) and x.startswith(slug_of(kv[1])) for x in landed), kv[0]))
     spent, tin, tout, new, hits, skipped = [0.0], [0], [0], [0], [0], [0]
+    try:  # T38 (L-016): over the month's cap only cached readings are used
+        import ai_spend
+        _ok, _why = ai_spend.allowed("info")
+    except Exception:
+        _ok, _why = True, ""
+    budget = BUDGET if _ok else 0.0
+    if not _ok:
+        print("ai_info: no new readings -", _why, flush=True)
 
     def one(kv):
         k, v = kv
@@ -208,7 +216,7 @@ def main(inp, days, out, landed_path=None):
             cache[h]["t"] = today
             hits[0] += 1
             return k, v, text, cache[h]["r"]
-        if spent[0] >= BUDGET:
+        if spent[0] >= budget:
             skipped[0] += 1
             return k, v, text, None
         r, u = call(text, v.get("name", ""))
