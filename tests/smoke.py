@@ -638,6 +638,26 @@ try:
 except Exception as e:
     check(False, f"AI reader carry-over test crashed: {e}")
 
+# 1d1. T05 follow-up (14.12.): when the fetch deadline cuts the own-site fetch, no city may be the one that is lost. 14.12. 19.33 the run
+# had not started 884 of 1 925 sites, all of the registry's tail: Espoo went 63 -> 34 lists and Vantaa 72 -> 42, Helsinki stayed.
+# The order: hints/suggestions first, sites that had a list this week next, the rest last; inside each group the cities are mixed in
+# proportion to their size, so a cut takes the same share of every city.
+try:
+    import fetch_independent as _fi
+    _rest = [{"id": i} for i in [f"h{n}" for n in range(1, 9)] + [f"e{n}" for n in range(1, 5)] + ["sug:x", "v1", "v2"]]
+    _cities = {**{f"h{n}": "helsinki" for n in range(1, 9)}, **{f"e{n}": "espoo" for n in range(1, 5)}, "v1": "vantaa", "v2": "vantaa"}
+    _cache = {"last:h3": {"d": "W"}, "last:e2": {"d": "W"}, "last:v1": {"d": "OLD"}}   # v1's reading is from another week: no priority
+    _o = [_rest[i]["id"] for i in _fi.fetch_order(_rest, "W", _cache, _cities)]
+    _cut = _o[:8]   # a deadline that stops after 8 of the 15 sites
+    _share = {c: sum(1 for x in _cut if _cities.get(x) == c) for c in ("helsinki", "espoo", "vantaa")}
+    _plain = [x for x in _o if x not in ("sug:x", "h3", "e2")]
+    _ok = (_o[0] == "sug:x" and set(_o[1:3]) == {"h3", "e2"} and sorted(_o) == sorted(r["id"] for r in _rest)
+           and _share["espoo"] >= 2 and _share["vantaa"] >= 1 and _plain.index("e1") < _plain.index("h8")
+           and _fi.fetch_order(_rest, "W", {}, {}) is not None and "fetch_order(" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline", "fetch_independent.py")).read().split("def main(")[1])
+    check(_ok, f"own-site fetch order: hints, then sites with a list this week, cities mixed so a deadline cut takes every city ({_o} cut share {_share})")
+except Exception as e:
+    check(False, f"fetch order test crashed: {type(e).__name__}: {e}")
+
 # 1d2. T38 (L-018, 09 E5): the menu reader's budget is per city. Helsinki keeps the base pool, every other city has its own, so a city
 # that is read late in the order is not starved by the ones before it (before, Espoo and Vantaa shared Helsinki's 0.23 $).
 # One worker thread and a call that costs more than a pool: the first site of each city is read, the rest of that city is skipped.
