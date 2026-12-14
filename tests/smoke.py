@@ -528,6 +528,41 @@ _src_said = "tuliko käynti hakukoneesta" in _pv.get("fi", "") and "whether a vi
 check('"src"' in _e_js and "plSrcOf" in _m_js and '["src"' in _m_js and _src_said,
       f"visit-source counter: /api/e takes 'src', m.js sends it, privacy page says so ({'"src"' in _e_js}, {'plSrcOf' in _m_js}, {_src_said})")
 
+# 1x3. N82 (14.12.2026): the counters sort robots out and count one view / quick_exit per page load. /api/e is run in node with a fake DB:
+# robots (bot / headless / empty / cross-site) are counted under kind 'bot' only, a quick_exit without its view is dropped,
+# repeated view / quick_exit / land / src in one request count once (the old code counted a headless run and a bot as visits).
+try:
+    _e_path = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "functions", "api", "e.js"))
+    _js = """
+import { onRequestPost } from %s;
+const D = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+async function run(ua, body, hdr = {}) {
+  const rows = []; const env = { DB: { prepare: () => ({ bind: (...a) => a }), batch: async (x) => { rows.push(...x); } } };
+  const h = new Headers({ "content-type": "application/json", ...hdr }); if (ua) h.set("user-agent", ua);
+  await onRequestPost({ request: new Request("https://paivanlounas.fi/api/e", { method: "POST", body: JSON.stringify(body), headers: h }), env });
+  return rows.map((x) => x[1] + ":" + x[2]).join(",");
+}
+const b = (e, v = 0) => ({ p: "venue", h: 0, l: "fi", v, e });
+const o = [
+  await run(D, b([["view", ""], ["quick_exit", ""]]), { "sec-fetch-site": "same-origin" }),
+  await run("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", b([["view", ""], ["quick_exit", ""], ["src", "direct:d"], ["land", "x"]])),
+  await run("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36", b([["view", ""], ["click", "route"]])),
+  await run("", b([["view", ""], ["quick_exit", ""]])),
+  await run(D, b([["view", ""]]), { "sec-fetch-site": "cross-site" }),
+  await run(D, b([["quick_exit", ""]], 0)),
+  await run(D, b([["quick_exit", ""]], 1)),
+  await run(D, b([["view", ""], ["view", ""], ["quick_exit", ""], ["quick_exit", ""], ["land", "a"], ["land", "b"]])),
+];
+console.log(JSON.stringify(o));
+""" % json.dumps("file://" + _e_path)
+    _r = subprocess.run(["node", "--input-type=module", "-e", _js], capture_output=True, text=True, timeout=30)
+    _o = json.loads(_r.stdout.strip() or "[]")
+    _want = ["view:,quick_exit:", "bot:view,bot:quick_exit", "bot:view,bot:click", "bot:view,bot:quick_exit", "bot:view", "", "quick_exit:", "view:,quick_exit:,land:a"]
+    check(_o == _want, f"N82 /api/e: robots under kind 'bot', one view/quick_exit per page load, quick_exit needs its view ({_o})")
+except Exception as e:
+    check(False, f"N82 /api/e test crashed: {type(e).__name__}: {e}")
+check("navigator.webdriver" in _m_js and "viewSent" in _m_js, "N82 m.js: automated browsers count nothing, quick_exit says whether its view already went out")
+
 # 1j. no restaurant twice on the map (Branu 29.11.: "eihän semmosia saa mitenkään tulla"): same name ≤ 50 m, or ≤ 250 m unless a chain
 import math as _m, collections as _col
 _wv = json.load(open(os.path.join(DIST, "data", "week.json")))["venues"]
@@ -1067,6 +1102,25 @@ with sync_playwright() as p:
             c2.close()
     else:
         print("info no restaurant page with a nearby box in this build")
+
+    # N82 (14.12.): m.js in a real (non-automated) browser sends one view and at most one quick_exit per page load, however often the page
+    # is hidden; in an automated browser (navigator.webdriver, like this test) it sends nothing
+    for _wd, _want_n in ((True, 0), (False, 2)):
+        c3 = b.new_context(viewport={"width": 390, "height": 844}, timezone_id="Europe/Helsinki")
+        pg3 = c3.new_page(); _posts = []
+        for pat in ("**/*cloudflareinsights.com/**", "**/cdn-cgi/rum*", "**/api/like", "**/googlesyndication.com/**"):
+            pg3.route(pat, lambda r: r.abort())
+        pg3.route("**/api/e", lambda r: (_posts.append(r.request.post_data or ""), r.fulfill(status=204, body="")))
+        if not _wd:
+            pg3.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>false})")
+        pg3.goto(f"{BASE}/ravintola/{venue}/" if venue else BASE + "/", wait_until="domcontentloaded"); pg3.wait_for_timeout(800)
+        for _i in range(3):
+            pg3.evaluate("()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'))}")
+            pg3.wait_for_timeout(150)
+        _ev = [x[0] for body in _posts for x in (json.loads(body)["e"] if body else [])]
+        check(len(_ev) == _want_n and (_wd or (_ev.count("view") == 1 and _ev.count("quick_exit") == 1)),
+              f"N82 m.js {'automated' if _wd else 'real'} browser sends {_ev} (want {_want_n} events: one view + one quick_exit when real, none when automated)")
+        c3.close()
 
     # 4. a restaurant page with a menu, and the cheapest-lunch page
     for path in ([f"/ravintola/{venue}/"] if venue else []) + ["/halvin-lounas-helsinki/"]:

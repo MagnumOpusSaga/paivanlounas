@@ -2,10 +2,16 @@
 (function () {
   var d = document.documentElement, P = d.getAttribute("data-pt") || "other", H = d.getAttribute("data-hl") === "1" ? 1 : 0;
   var K = (d.getAttribute("data-k") || "").slice(0, 40);
-  var q = [["view", ""]], t0 = Date.now(), clicked = false, exitSent = false, searched = false;
+  var q = [["view", ""]], t0 = Date.now(), clicked = false, exitSent = false, searched = false, viewSent = false;
+  // N82: an automated browser (navigator.webdriver: headless tests, scrapers) counts nothing; the server also sorts robots out by User-Agent
+  var BOT = false; try { BOT = !!navigator.webdriver; } catch (e) {}
   function send() {
+    if (BOT) { q.length = 0; return; }
     if (!q.length) return;
-    var b = JSON.stringify({ p: P, h: H, l: d.lang || "fi", e: q.splice(0, 20) });
+    // v = 1: this page's view already went out in an earlier request, so a later quick_exit still belongs to a counted view
+    var had = viewSent, hasView = q.slice(0, 20).some(function (x) { return x[0] === "view"; });
+    var b = JSON.stringify({ p: P, h: H, l: d.lang || "fi", v: had ? 1 : 0, e: q.splice(0, 20) });
+    if (hasView) viewSent = true;
     try { if (navigator.sendBeacon && navigator.sendBeacon("/api/e", new Blob([b], { type: "application/json" }))) return; } catch (e) {}
     try { fetch("/api/e", { method: "POST", body: b, keepalive: true, headers: { "content-type": "application/json" } }); } catch (e) {}
   }
