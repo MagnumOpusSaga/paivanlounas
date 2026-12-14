@@ -274,6 +274,29 @@ def read(r, days):
     return out
 
 
+def fetch_order(rest, week0, cache, cities):
+    """T05 follow-up (14.12.): the order the sites are started in, which decides who is lost when the deadline cuts the fetch.
+    Before, it was the registry order (Helsinki, then Espoo, Kauniainen, Vantaa): on 14.12. the midday run had not started 884 of 1 925
+    sites, all of them the tail, and Espoo went from 63 lists to 34 and Vantaa from 72 to 42 while Helsinki kept its own (every
+    new city would have gone to the very end). Now: (0) hand-checked hints and form suggestions, (1) sites that had a list this
+    week (the AI reader's cache 'last:<id>'), (2) the rest. Inside each group the cities are mixed in proportion to their size, so
+    a cut takes the same share of every city. With no cut the order does not matter: every site is read."""
+    keyed = []
+    groups = {}
+    for i, r in enumerate(rest):
+        rid = str(r.get("id", ""))
+        if rid.startswith("sug:"):
+            grp = 0
+        else:
+            x = cache.get("last:" + rid) if isinstance(cache, dict) else None
+            grp = 1 if isinstance(x, dict) and x.get("d") == week0 else 2
+        groups.setdefault((grp, cities.get(rid) or "helsinki"), []).append(i)
+    for (grp, _city), idx in groups.items():
+        for j, i in enumerate(idx):
+            keyed.append((grp, (j + 0.5) / len(idx), i))
+    return [i for _g, _pos, i in sorted(keyed)]
+
+
 def main(inp, days, out):
     """days: comma-separated dates; out: path with {day} placeholder (or a plain path for one day)."""
     days = days.split(",")
@@ -291,14 +314,30 @@ def main(inp, days, out):
         except Exception as e:  # one odd site is that site's problem – before, one exception emptied every own-site list of the day
             return {"status": "unreachable", "url": r.get("website"), "err": "crash:" + type(e).__name__}
 
-    order = sorted(range(len(rest)), key=lambda i: 0 if str(rest[i].get("id", "")).startswith("sug:") else 1)
+    cache, cities = {}, {}   # the AI reader's cache tells which sites had a list this week, the registries which city a site is in
+    try:
+        cache = json.load(open(os.path.join(os.path.dirname(inp) or ".", "ai_cache.json")))
+    except Exception:
+        pass   # no cache yet (first run, or a test): no site has priority
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ai_reader
+        cities = ai_reader.city_map()
+    except Exception as e:
+        print("fetch_independent: fetch order without cities:", type(e).__name__, file=sys.stderr)
+    order = fetch_order(rest, days[0], cache, cities)
     with ThreadPoolExecutor(8) as ex:
         got = dict(zip(order, ex.map(lambda i: safe(rest[i]), order)))
     res = [(rest[i], got[i]) for i in range(len(rest))]
     _late = sum(1 for _, x in res if x.get("status") == "skipped_deadline")
     _crash = sum(1 for _, x in res if str(x.get("err", "")).startswith("crash:"))
     if _late or _crash:
-        print(f"::warning::fetch_independent: {_late} sites not started before the deadline, {_crash} sites crashed the reader (earlier readings kept)", file=sys.stderr)
+        _by = {}
+        for r_, x_ in res:
+            if x_.get("status") == "skipped_deadline":
+                _c = cities.get(str(r_.get("id", ""))) or "helsinki"
+                _by[_c] = _by.get(_c, 0) + 1
+        print(f"::warning::fetch_independent: {_late} sites not started before the deadline {_by}, {_crash} sites crashed the reader (earlier readings kept)", file=sys.stderr)
     if os.environ.get("LOUNAS_DEBUG_FILE"):  # whole-run dump for comparing what the runner sees with what a browser sees
         json.dump({r["id"]: {"site": r.get("website"), "status": (x if "status" in x else x[days[-1]]).get("status"), **x.get("_dbg", {})}
                    for r, x in res}, open(os.environ["LOUNAS_DEBUG_FILE"], "w"), ensure_ascii=False)
