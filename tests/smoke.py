@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
 
     # N82 (14.12.): m.js in a real (non-automated) browser sends one view and at most one quick_exit per page load, however often the page
     # is hidden; in an automated browser (navigator.webdriver, like this test) it sends nothing
-    for _wd, _want_n in ((True, 0), (False, 2)):
+    for _wd in (True, False):
         c3 = b.new_context(viewport={"width": 390, "height": 844}, timezone_id="Europe/Helsinki")
         pg3 = c3.new_page(); _posts = []
         for pat in ("**/*cloudflareinsights.com/**", "**/cdn-cgi/rum*", "**/api/like", "**/googlesyndication.com/**"):
@@ -1118,8 +1118,8 @@ with sync_playwright() as p:
             pg3.evaluate("()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'))}")
             pg3.wait_for_timeout(150)
         _ev = [x[0] for body in _posts for x in (json.loads(body)["e"] if body else [])]
-        check(len(_ev) == _want_n and (_wd or (_ev.count("view") == 1 and _ev.count("quick_exit") == 1)),
-              f"N82 m.js {'automated' if _wd else 'real'} browser sends {_ev} (want {_want_n} events: one view + one quick_exit when real, none when automated)")
+        check((len(_ev) == 0) if _wd else (_ev.count("view") == 1 and _ev.count("quick_exit") == 1 and len(_ev) <= 4),
+              f"N82 m.js {'automated' if _wd else 'real'} browser sends {_ev} (want none when automated, one view + one quick_exit (+ source) when real)")
         c3.close()
 
     # 4. a restaurant page with a menu, and the cheapest-lunch page
