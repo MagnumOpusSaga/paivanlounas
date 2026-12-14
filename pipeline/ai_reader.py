@@ -9,6 +9,11 @@ from zoneinfo import ZoneInfo
 MODEL = os.environ.get("LOUNAS_AI_MODEL", "claude-haiku-5-5")
 MAX_SITES = int(os.environ.get("LOUNAS_AI_MAX", "700"))
 BUDGET = float(os.environ.get("LOUNAS_AI_BUDGET", "0.23"))  # max new spend per run in USD (~0.20 EUR); cached readings are free
+# T38 (L-018, 09 E5): the budget is per city. Helsinki keeps the base budget above; every other city has its own pool, so a new city
+# can neither starve Helsinki nor be starved by it (before, Espoo and Vantaa shared Helsinki's 0.23 $). L-018 expects about 0.03–0.07 $
+# per city per morning (ARVIO). Monday triples every pool, as before. The run's ceiling is the sum of the pools of the cities that have sites.
+CITY_BUDGET = float(os.environ.get("LOUNAS_AI_CITY_BUDGET", "0.05"))
+BASE_CITY = "helsinki"
 MAX_CHARS = 12000  # changing this changes cache keys (all pages re-read), so keep it stable
 PRICE_IN, PRICE_OUT = 0.10, 0.50  # Claude Haiku 5.5, USD per million tokens
 WD = ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai"]
@@ -33,6 +38,30 @@ Answer with one compact JSON object only (no code fence, no prose). At most 15 d
 PV = hashlib.sha256(SYSTEM.encode()).hexdigest()[:6]  # prompt version: a changed prompt re-reads pages
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
 IMG_TYPES = {"jpeg": "image/jpeg", "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
+
+
+def city_map(root=None):
+    """{todo id: city key} from the registries (todo ids are 'osm:<osm>' when the place has an OSM id, else the registry id).
+    Ids that are not in a registry (hand-checked addresses 'sug:…') count as Helsinki. Never raises."""
+    m = {}
+    try:
+        import glob
+        root = root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for fp in sorted(glob.glob(os.path.join(root, "data", "registry_*.json"))):
+            key = os.path.basename(fp)[len("registry_"):-len(".json")]
+            for v in json.load(open(fp)):
+                m["osm:" + v["osm"] if v.get("osm") else v["id"]] = v.get("city") or key
+    except Exception as e:
+        print("ai_reader: city map unreadable, one pool for all:", e, file=sys.stderr)
+    return m
+
+
+def city_pools(cities, monday=False, base=None, city=None):
+    """Budget in USD per city for this run: the base budget for Helsinki, CITY_BUDGET for every other city; Monday x3."""
+    base = BUDGET if base is None else base
+    city = CITY_BUDGET if city is None else city
+    k = 3 if monday else 1
+    return {c: (base if c == BASE_CITY else city) * k for c in cities}
 
 
 def download(url, maxb):
@@ -156,20 +185,30 @@ def main(inp, days, out):
     lock = threading.Lock()
     spent = [0.0]
     skipped = {"budget": 0, "neg": 0}
-    today = datetime.datetime.now(ZoneInfo("Europe/Helsinki")).date()  # T14: summer time too
-    budget = BUDGET * (3 if today.weekday() == 0 else 1)  # Monday: new week, everything is read once
+    cmap = city_map()
 
-    def can_spend():
+    def city_of_key(k):
+        return cmap.get(k) or BASE_CITY
+
+    skipped_city = collections.Counter()
+    spent_city = collections.Counter()
+    today = datetime.datetime.now(ZoneInfo("Europe/Helsinki")).date()  # T14: summer time too
+    # Monday: new week, everything is read once (x3). One pool per city (T38); the run's ceiling is their sum.
+    pools = city_pools({city_of_key(k) for k, _ in todo} | {BASE_CITY}, today.weekday() == 0)
+
+    def can_spend(city):
         with lock:
-            if spent[0] >= budget:
+            if spent_city[city] >= pools.get(city, pools[BASE_CITY]):
                 skipped["budget"] += 1
+                skipped_city[city] += 1
                 return False
             return True
 
-    def add_cost(u):
+    def add_cost(u, city):
         c = u.get("input_tokens", 0) / 1e6 * PRICE_IN + u.get("output_tokens", 0) / 1e6 * PRICE_OUT
         with lock:
             spent[0] += c
+            spent_city[city] += c
 
     def neg_recent(key, h=None, rendered=False):
         """Site found no lunch in the last 3 days of this week → don't pay to read it again yet.
@@ -182,6 +221,7 @@ def main(inp, days, out):
     def one(kv):
         nonlocal hits
         k, v = kv
+        city = city_of_key(k)
         text = "\n\n---\n\n".join(f"[{p['url']}]\n{p['text']}" for p in v["pages"])[:MAX_CHARS]
         h = hashlib.sha256(f"{MODEL}|{PV}|{v['name']}|{week[0]}|{text}".encode()).hexdigest()[:24]
         last, neg = f"last:{k}", f"neg:{k}"
@@ -192,9 +232,9 @@ def main(inp, days, out):
             res = cache[h]["r"]
         elif text and neg_recent(neg, h, bool(v["pages"] and v["pages"][0].get("rendered"))):
             skipped["neg"] += 1
-        elif text and can_spend():
+        elif text and can_spend(city):
             res, usage = call(text, v["name"], week)
-            add_cost(usage)
+            add_cost(usage, city)
             if isinstance(res, dict) and not res.get("error"):
                 cache[h] = {"r": res, "d": week[0]}
         elif text and last in cache and cache[last]["d"] == week[0]:
@@ -212,9 +252,9 @@ def main(inp, days, out):
                 if hm in cache:
                     hits += 1
                     r2 = cache[hm]["r"]
-                elif can_spend():
+                elif can_spend(city):
                     r2, u2 = call(text, v["name"], week, blocks)
-                    add_cost(u2)
+                    add_cost(u2, city)
                     for kk, n in u2.items():
                         if isinstance(n, int):
                             usage[kk] = usage.get(kk, 0) + n
@@ -301,6 +341,9 @@ def main(inp, days, out):
     for d in week:
         json.dump({"date": d, "model": MODEL, "results": per_day[d]}, open(out.replace("{day}", d), "w"), ensure_ascii=False, indent=1)
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
+    stats["usd_by_city"] = {c: round(x, 4) for c, x in sorted(spent_city.items())}
+    stats["skipped_budget_by_city"] = dict(sorted(skipped_city.items()))
+    stats["pool_usd"] = {c: round(x, 3) for c, x in sorted(pools.items())}
     print(f"ai_reader: {json.dumps(stats)} tokens in {tin} out {tout} ≈ ${cost:.3f}", file=sys.stderr)
     spend("reader", cost)
     with open(os.path.join(os.path.dirname(out) or ".", "ai_stats.json"), "w") as f:
