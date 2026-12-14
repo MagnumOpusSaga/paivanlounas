@@ -638,6 +638,45 @@ try:
 except Exception as e:
     check(False, f"AI reader carry-over test crashed: {e}")
 
+# 1d2. T38 (L-018, 09 E5): the menu reader's budget is per city. Helsinki keeps the base pool, every other city has its own, so a city
+# that is read late in the order is not starved by the ones before it (before, Espoo and Vantaa shared Helsinki's 0.23 $).
+# One worker thread and a call that costs more than a pool: the first site of each city is read, the rest of that city is skipped.
+try:
+    import concurrent.futures as _cf
+    _pl = _ar.city_pools({"helsinki", "espoo", "vantaa"}, False, 0.23, 0.05)
+    _plm = _ar.city_pools({"helsinki", "espoo"}, True, 0.23, 0.05)
+    _pools_ok = _pl == {"helsinki": 0.23, "espoo": 0.05, "vantaa": 0.05} and abs(_plm["espoo"] - 0.15) < 1e-9 and abs(_plm["helsinki"] - 0.69) < 1e-9
+    _save = (_ar.call, _ar.city_map, _ar.ThreadPoolExecutor, _ar.BUDGET, _ar.CITY_BUDGET, os.environ.get("ANTHROPIC_API_KEY"))
+    _wk2 = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"]
+    os.environ["ANTHROPIC_API_KEY"] = "test"
+    _spf_old = os.environ.get("LOUNAS_SPEND_FILE")   # the calls cost money on paper: never write them into the real ledger
+    _ar.BUDGET, _ar.CITY_BUDGET = 0.01, 0.01
+    _ar.ThreadPoolExecutor = lambda n: _cf.ThreadPoolExecutor(1)
+    _ar.city_map = lambda root=None: {"h1": "helsinki", "h2": "helsinki", "h3": "helsinki", "e1": "espoo", "e2": "espoo", "e3": "espoo"}
+    _ar.call = lambda text, name, week, blocks=None: ({"belongs": True, "stale": False, "fixed": [], "days": {d: [{"dish": "Keitto " + name, "price": 12.5}] for d in week}},
+                                                     {"input_tokens": 500000, "output_tokens": 0})   # 0.05 $ a call: over any pool here
+    with _tf.TemporaryDirectory() as _td:
+        os.environ["LOUNAS_SPEND_FILE"] = f"{_td}/spend.json"
+        json.dump({k: {"name": k, "website": f"https://{k}.fi", "pages": [{"url": f"https://{k}.fi/", "text": "Lounas " + k}], "pdfs": [], "imgs": []}
+                   for k in ("h1", "h2", "h3", "e1", "e2", "e3")}, open(f"{_td}/web_pages.json", "w"))
+        _ar.main(f"{_td}/web_pages.json", ",".join(_wk2), f"{_td}/menus_ai_{{day}}.json")
+        _st = json.load(open(f"{_td}/ai_stats.json"))["stats"]
+        _got = sorted(r["id"] for r in json.load(open(f"{_td}/menus_ai_2026-11-27.json"))["results"])
+    _ar.call, _ar.city_map, _ar.ThreadPoolExecutor, _ar.BUDGET, _ar.CITY_BUDGET = _save[:5]
+    if _spf_old is None:
+        os.environ.pop("LOUNAS_SPEND_FILE", None)
+    else:
+        os.environ["LOUNAS_SPEND_FILE"] = _spf_old
+    if _save[5] is None:
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+    else:
+        os.environ["ANTHROPIC_API_KEY"] = _save[5]
+    check(_pools_ok and _got == ["e1", "h1"] and _st.get("skipped_budget_by_city") == {"espoo": 2, "helsinki": 2}
+          and set(_st.get("usd_by_city", {})) == {"espoo", "helsinki"},
+          f"menu reader budget is per city: each city's own pool, none starved by another ({_pl} read {_got} skipped {_st.get('skipped_budget_by_city')})")
+except Exception as e:
+    check(False, f"AI reader city budget test crashed: {type(e).__name__}: {e}")
+
 # 1e. own-site reader: a site that fails or shows a bot check in a later run keeps what was read earlier this week
 # (27.11.: Ilo Konala was read fine at one run and lost at the next – the place vanished from the app)
 try:
