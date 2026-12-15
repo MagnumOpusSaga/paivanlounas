@@ -218,6 +218,28 @@
     n = n.toLowerCase(); var k = n.indexOf(q); if (k < 0) return 2;
     return (" " + n).split(/[^a-z0-9åäöéü]+/).some(function (w) { return w.indexOf(q) === 0; }) ? 0 : 1;
   }
+  function fuzzyHit(hay, q) {
+    if (hay.indexOf(q) >= 0) return true;
+    if (q.length < 4) return false;
+    var words = hay.split(/[^a-zåäö0-9]+/);
+    for (var wi = 0; wi < words.length; wi++) {
+      var w = words[wi];
+      if (!w || Math.abs(w.length - q.length) > 1) continue;
+      if (w.slice(0, 2) !== q.slice(0, 2) && w.slice(-2) !== q.slice(-2)) continue;
+      var i = 0, j = 0, edits = 0;
+      while (i < w.length && j < q.length) {
+        if (w[i] === q[j]) { i++; j++; }
+        else {
+          edits++; if (edits > 1) break;
+          if (w.length > q.length) i++;
+          else if (q.length > w.length) j++;
+          else { i++; j++; }
+        }
+      }
+      if (edits + (w.length - i) + (q.length - j) <= 1) return true;
+    }
+    return false;
+  }
   function filtered() {
     var q = state.q.toLowerCase(), f = state.f, dq = params.get("d");
     var out = state.data.filter(function (v) {
@@ -234,7 +256,7 @@
       if (dq && slug(v.d) !== dq) return false;
       if (q) {
         var hay = (v.n + " " + (v.a || "") + " " + (v.d || "") + " " + (m ? m.items.map(function (i) { return i.d.join(" "); }).join(" ") : "")).toLowerCase();
-        if (hay.indexOf(q) < 0) return false;
+        if (!fuzzyHit(hay, q)) return false;
       }
       return true;
     });
