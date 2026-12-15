@@ -49,6 +49,30 @@ CITIES = {
         "hub_names": ["Kauniainen"],
         "center": (60.2110, 24.7290),
     },
+    "tampere": {
+        "name": "Tampere", "name_in": "Tampereella", "name_gen": "Tampereen", "kunta": "837",
+        "postal": [f"33{n:03d}" for n in range(100, 900, 10)],
+        "area_names": {},
+        "hubs": [(61.4981, 23.7608), (61.4995, 23.7765), (61.4500, 23.8505), (61.4926, 23.7675), (61.5150, 23.6660)],
+        "hub_names": ["Keskustori", "Tammela", "Hervanta", "Ratina", "Lielahti"],
+        "center": (61.4978, 23.7610),
+    },
+    "turku": {
+        "name": "Turku", "name_in": "Turussa", "name_gen": "Turun", "kunta": "853",
+        "postal": [f"20{n:03d}" for n in range(100, 970, 10)],
+        "area_names": {},
+        "hubs": [(60.4518, 22.2666), (60.4495, 22.2950), (60.4455, 22.2600), (60.4295, 22.3230), (60.4355, 22.2225)],
+        "hub_names": ["Kauppatori", "Kupittaa", "Aurajoki", "Skanssi", "Satama"],
+        "center": (60.4518, 22.2666),
+    },
+    "oulu": {
+        "name": "Oulu", "name_in": "Oulussa", "name_gen": "Oulun", "kunta": "564",
+        "postal": [f"90{n:03d}" for n in range(100, 950, 10)],
+        "area_names": {},
+        "hubs": [(65.0121, 25.4651), (65.0593, 25.4663), (65.0075, 25.5150), (64.9965, 25.4680)],
+        "hub_names": ["Rotuaari", "Linnanmaa", "Kontinkangas", "Limingantulli"],
+        "center": (65.0121, 25.4651),
+    },
 }
 
 
@@ -75,4 +99,10 @@ def city_of_postal(pc):
         return "espoo"
     if pc.startswith("01") and "01200" <= pc < "01800":  # 012xx–017xx Vantaa (011xx Sipoo, 018xx+ Nurmijärvi…)
         return "vantaa"
+    if "33100" <= pc < "33900":
+        return "tampere"
+    if "20100" <= pc < "20970":
+        return "turku"
+    if "90100" <= pc < "90950":
+        return "oulu"
     return None

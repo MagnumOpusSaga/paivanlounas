@@ -856,7 +856,145 @@
     });
     if (params.get("d")) { var pts = filtered().map(function (x) { return [x.y, x.x]; }); if (pts.length) map.fitBounds(pts, { padding: [30, 30] }); }
     mountRoulette();
+    mountSuperFeatures();
   });
+
+  // ---- #2 Lempiruokavahti + #3 Oma toimisto (5/10 min kävelykehä) + #4 Päivän löytö (Oiva A + hinta-laatu) ----
+  var officeLayer = null;
+  function loadSavedOffice() { try { return JSON.parse(localStorage.getItem("pl_office") || "null"); } catch (e) { return null; } }
+  function saveOffice(pt) {
+    try { if (pt) localStorage.setItem("pl_office", JSON.stringify(pt)); else localStorage.removeItem("pl_office"); } catch (e) {}
+  }
+  function loadCravings() {
+    try {
+      var v = JSON.parse(localStorage.getItem("pl_cravings") || "null");
+      if (Array.isArray(v) && v.length) return v;
+    } catch (e) {}
+    return LG === "en" ? ["salmon soup", "sushi", "burger"] : ["lohikeitto", "schnitzel", "sushi"];
+  }
+  function saveCravings(arr) { try { localStorage.setItem("pl_cravings", JSON.stringify(arr.slice(0, 5))); } catch (e) {} }
+
+  function drawOfficeRings(pt) {
+    if (officeLayer) { map.removeLayer(officeLayer); officeLayer = null; }
+    if (!pt) return;
+    officeLayer = L.layerGroup([
+      L.circle(pt, { radius: 750, color: "#2563eb", weight: 1.5, dashArray: "6 6", fillColor: "#2563eb", fillOpacity: 0.04, interactive: false }),
+      L.circle(pt, { radius: 375, color: "#16a34a", weight: 1.8, dashArray: "4 4", fillColor: "#16a34a", fillOpacity: 0.07, interactive: false }),
+      L.circleMarker(pt, { radius: 7, color: "#fff", weight: 2.5, fillColor: "#16a34a", fillOpacity: 1 }).bindTooltip(LG === "en" ? "Saved office (5 & 10 min walk rings)" : "Oma toimisto (5 & 10 min kävelykehä)")
+    ]).addTo(map);
+  }
+
+  function mountSuperFeatures() {
+    var savedOff = loadSavedOffice();
+    if (savedOff && !state.me) {
+      state.me = savedOff;
+      drawOfficeRings(savedOff);
+      map.setView(savedOff, 15);
+      render();
+    } else if (savedOff) {
+      drawOfficeRings(savedOff);
+    }
+
+    // 1) Oma toimisto -nappi kartan työkalupalkkiin
+    var ctl = document.querySelector(".mapctl");
+    if (ctl && !document.getElementById("plOffBtn")) {
+      var ob = document.createElement("button");
+      ob.type = "button"; ob.id = "plOffBtn"; ob.className = "mapbtn roulbtn";
+      var syncOffBtn = function () {
+        var has = !!loadSavedOffice();
+        ob.textContent = has ? (LG === "en" ? "Office ✓" : "Toimisto ✓") : (LG === "en" ? "Set office" : "Tallenna toimisto");
+      };
+      syncOffBtn();
+      ob.onclick = function () {
+        if (loadSavedOffice()) {
+          saveOffice(null);
+          drawOfficeRings(null);
+          syncOffBtn();
+        } else {
+          var c = state.me || [map.getCenter().lat, map.getCenter().lng];
+          saveOffice(c);
+          state.me = c;
+          drawOfficeRings(c);
+          syncOffBtn();
+          render();
+          renderSuperBanner();
+        }
+      };
+      ctl.appendChild(ob);
+    }
+    renderSuperBanner();
+  }
+
+  function renderSuperBanner() {
+    var anchor = $("count");
+    if (!anchor || !anchor.parentNode) return;
+    var box = document.getElementById("plSuperBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "plSuperBox"; box.className = "pl-super";
+      anchor.parentNode.insertBefore(box, anchor);
+    }
+    var ref = state.me || loadSavedOffice() || [map.getCenter().lat, map.getCenter().lng];
+    var todayVenues = (state.data || []).filter(function (v) { return !!M(v); });
+
+    // #2 Lempiruokavahti
+    var cravs = loadCravings();
+    var cravHits = cravs.map(function (term) {
+      var t = term.toLowerCase();
+      var hits = todayVenues.filter(function (v) {
+        var m = M(v);
+        var txt = (m ? m.items.map(function (i) { return (i.t || "") + " " + i.d.join(" "); }).join(" ") : "").toLowerCase();
+        return fuzzyHit(txt, t);
+      });
+      var minP = null;
+      hits.forEach(function (v) { var p = minPrice(v); if (p && (minP == null || p < minP)) minP = p; });
+      return { term: term, n: hits.length, minP: minP };
+    });
+
+    // #4 Päivän paras hinta-laatu (Oiva A + <= 13.80 € + < 1.2 km + ei opiskelija)
+    var gems = todayVenues.filter(function (v) {
+      if (isStu(v) || v.o !== "A") return false;
+      var p = minPrice(v);
+      return p && p <= 13.8 && km(ref, [v.y, v.x]) <= 1.2;
+    }).sort(function (a, b) {
+      var sa = (minPrice(a) || 15) + km(ref, [a.y, a.x]) * 2.5 - (a.lk || 0) * 0.15;
+      var sb = (minPrice(b) || 15) + km(ref, [b.y, b.x]) * 2.5 - (b.lk || 0) * 0.15;
+      return sa - sb;
+    });
+    var gem = gems[0] || null;
+
+    var cravHtml = cravHits.map(function (c) {
+      var cls = "crav-chip" + (c.n ? " hit" : "");
+      var meta = c.n ? " (" + c.n + (c.minP ? " · alk. " + c.minP.toFixed(2).replace(".", ",") + " €" : "") + ")" : " (0)";
+      return '<button type="button" class="' + cls + '" data-crav="' + esc(c.term) + '">' + esc(c.term) + meta + '</button>';
+    }).join("") + '<button type="button" class="crav-chip edit" id="plEditCrav">' + (LG === "en" ? "+ Edit" : "+ Muokkaa") + '</button>';
+
+    var gemHtml = gem ? '<div class="gem-row" data-gem="' + esc(gem.i) + '"><span class="gem-tag">' + (LG === "en" ? "Best value · Oiva A" : "Päivän löytö · Oiva A") + '</span> <b>' + esc(gem.n) + '</b> · ' + esc(priceTxt(gem)) + ' · ' + esc(walkTxt(gem)) + '<div class="gem-d">' + esc(firstDish(gem) || "") + '</div></div>' : '';
+
+    box.innerHTML = '<div class="crav-row"><span class="crav-lbl">' + (LG === "en" ? "Dish watch:" : "Lempiruokavahti:") + '</span>' + cravHtml + '</div>' + gemHtml;
+
+    box.querySelectorAll("[data-crav]").forEach(function (b) {
+      b.onclick = function () {
+        var term = b.getAttribute("data-crav");
+        ["q", "q2"].forEach(function (id) { var e = $(id); if (e) e.value = term; });
+        var qe = $("q"); if (qe) qe.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+    });
+    var eb = document.getElementById("plEditCrav");
+    if (eb) eb.onclick = function () {
+      var cur = loadCravings().join(", ");
+      var ans = prompt(LG === "en" ? "Favorite dishes (comma-separated, e.g. salmon soup, sushi, burger):" : "Lempiruoat pilkulla erotettuna (esim. lohikeitto, schnitzel, sushi, pannukakku):", cur);
+      if (ans != null) {
+        var arr = ans.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+        if (arr.length) { saveCravings(arr); renderSuperBanner(); }
+      }
+    };
+    var gr = box.querySelector("[data-gem]");
+    if (gr) gr.onclick = function () {
+      var id = gr.getAttribute("data-gem");
+      if (typeof openOnMap === "function") openOnMap(id);
+    };
+  }
 
   // Lounasruletti: arvo 3 ravintolaa nykyisistä suodattimista + kopioi valmis äänestys tiimille
   function mountRoulette() {

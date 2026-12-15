@@ -1,11 +1,12 @@
 """Read today's lunch from independent restaurants' own websites (heuristic pilot reader).
 Usage: fetch_independent.py <restaurants.json> <YYYY-MM-DD> <out.json>
 Each restaurant needs: id, name, website."""
-import os, json, re, sys, time, html, datetime, urllib.request, urllib.error, urllib.parse
+import os, json, re, sys, time, html, gzip, datetime, urllib.request, urllib.error, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
-      "Accept-Language": "fi,en;q=0.8"}
+      "Accept-Language": "fi,en;q=0.8",
+      "Accept-Encoding": "gzip, deflate"}
 DAYS_FI = ["maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai", "sunnuntai"]
 DAYS_SHORT = ["ma", "ti", "ke", "to", "pe", "la", "su"]
 DAYS_EN = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -24,20 +25,26 @@ def fetch(url, maxb=2_500_000, tries=3):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers=UA)
-            with urllib.request.urlopen(req, timeout=15) as r:
+            with urllib.request.urlopen(req, timeout=10) as r:
                 ct = r.headers.get("Content-Type", "")
+                enc = (r.headers.get("Content-Encoding") or "").lower()
                 b = r.read(maxb)
+                if "gzip" in enc and b[:2] == b"\x1f\x8b":
+                    try:
+                        b = gzip.decompress(b)[:maxb]
+                    except Exception:
+                        pass
                 fu = r.geturl()
             if "html" in ct and len(b) < 60_000 and CHALLENGE.search(b[:20_000]):
                 if i + 1 < tries:
-                    time.sleep(4 + 4 * i)
+                    time.sleep(3 + 3 * i)
                     continue
                 return fu, "error:BotCheck", b""
             return fu, ct, b
         except Exception as e:
             err = "error:" + type(e).__name__
             if i == 0 and tries > 1 and not isinstance(e, urllib.error.HTTPError) and "timed out" not in str(e).lower():
-                time.sleep(2)
+                time.sleep(1.5)
                 continue
             return url, err, b""
     return url, "error:BotCheck", b""
@@ -326,7 +333,8 @@ def main(inp, days, out):
     except Exception as e:
         print("fetch_independent: fetch order without cities:", type(e).__name__, file=sys.stderr)
     order = fetch_order(rest, days[0], cache, cities)
-    with ThreadPoolExecutor(8) as ex:
+    workers = max(4, min(32, int(os.environ.get("LOUNAS_FETCH_WORKERS") or 20)))
+    with ThreadPoolExecutor(workers) as ex:
         got = dict(zip(order, ex.map(lambda i: safe(rest[i]), order)))
     res = [(rest[i], got[i]) for i in range(len(rest))]
     _late = sum(1 for _, x in res if x.get("status") == "skipped_deadline")

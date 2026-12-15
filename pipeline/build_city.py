@@ -122,20 +122,25 @@ def main(key):
     osm = osm_places(cfg)
     json.dump(osm, open(f"{ROOT}/raw/osm_{key}.json", "w"), ensure_ascii=False)
     print(f"{key}: OSM places {len(osm)}, with website {sum(1 for o in osm if o['website'])}", file=sys.stderr)
-    addr = wfs(cfg["addr_wfs"], f"kaupunki='{cfg['addr_city']}'")
-    json.dump({"features": addr}, open(f"{ROOT}/raw/addr_{key}.json", "w"), ensure_ascii=False)
-    print(f"{key}: address points {len(addr)}", file=sys.stderr)
-    fill_streets(osm, addr)
+    if cfg.get("addr_wfs"):
+        addr = wfs(cfg["addr_wfs"], f"kaupunki='{cfg['addr_city']}'")
+        json.dump({"features": addr}, open(f"{ROOT}/raw/addr_{key}.json", "w"), ensure_ascii=False)
+        print(f"{key}: address points {len(addr)}", file=sys.stderr)
+        fill_streets(osm, addr)
+    else:
+        addr = []
+        print(f"{key}: no PKS WFS configured, using OSM addresses directly", file=sys.stderr)
     oiva = oiva_rows(cfg, key)
     print(f"{key}: Oiva premises {len(oiva)}", file=sys.stderr)
     build_registry.build(oiva, osm, addr, f"{ROOT}/data", key, f"{ROOT}/data/registry_{key}.json")
     areas = []
-    for f in wfs(cfg["areas_wfs"], f"kunta='{cfg['kunta']}'"):
-        n = f["properties"].get("nimi")
-        if not n:  # Kauniainen's statistical areas have no names: the city page alone covers the small town
-            continue
-        areas.append({"type": "Feature", "geometry": f["geometry"],
-                      "properties": {"nimi_fi": cfg["area_names"].get(n, n), "city": key}})
+    if cfg.get("areas_wfs"):
+        for f in wfs(cfg["areas_wfs"], f"kunta='{cfg['kunta']}'"):
+            n = f["properties"].get("nimi")
+            if not n:  # Kauniainen's statistical areas have no names: the city page alone covers the small town
+                continue
+            areas.append({"type": "Feature", "geometry": f["geometry"],
+                          "properties": {"nimi_fi": cfg["area_names"].get(n, n), "city": key}})
     json.dump({"type": "FeatureCollection", "features": areas}, open(f"{ROOT}/data/areas_{key}.json", "w"), ensure_ascii=False)
     print(f"{key}: areas {len(areas)}", file=sys.stderr)
 
