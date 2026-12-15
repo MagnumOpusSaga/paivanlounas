@@ -1473,7 +1473,7 @@ def main(L, out, day, preview):
             if lg == "fi" and ok_q:
                 CSTAT[v["city"]]["pages_if_open"] += 1
             ix = add_url(path, ok_v, [v["ms"], v["slug"] in LANDED])
-            _vn = v["name"] + (f", {v['street']}" if _nc[v["name"].strip().lower()] > 1 and v.get("street") else "")  # dup names get the street
+            _vn = v["name"] + (f", {v['street']}" if _nc[v["name"].strip().lower()] > 1 and v.get("street") else f" ({v.get('area') or CITIES.get(v['city'], {}).get('name', v['city'])} · {v['slug'].split('-')[-1]})" if _nc[v["name"].strip().lower()] > 1 else "")  # dup names always get a unique qualifier
             open(f"{out}{path}index.html", "w").write(page(lg, t["venue_title"].format(n=_vn), t["venue_desc" if v["menu"] else "venue_desc_nl"].format(n=v["name"], a=v["street"]), path, alt, body, preview,
                                                            f'<script type="application/ld+json">{json.dumps(jl, ensure_ascii=False)}</script>', index=ix, has_list=bool(v["menu"])))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
