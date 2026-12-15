@@ -506,6 +506,7 @@ check(not _cl, f"cheapest claims say 'löytämistämme listoista' / 'on the menu
 # daily IP hash) are named. A new key without a line on the privacy page fails here. pl_nostotesti is set only by the owner's
 # Nosto test link (?nostotesti=1), never for visitors.
 _ls_said = {"pl_fav": ("suosikkitähdet", "favourite stars"), "pl_area": ("valittu alue", "the chosen area"),
+            "pl_office": ("tallennettu toimisto", "saved office location"), "pl_cravings": ("lempiruokavahti", "dish watch keywords"),
             "pl_view": ("listanäkymä", "list view"), "pl_theme": ("tumma tila", "dark mode"),
             "pl_like_": ("”Söin täällä” -painiketta", "“I ate here” button"), "pl_favsent_": ("ensimmäistä kertaa suosikiksi", "star a restaurant for the first time")}
 _ls_keys = set()
