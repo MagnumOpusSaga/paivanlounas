@@ -833,5 +833,91 @@
       if (b && !b.classList.contains("on")) b.click();
     });
     if (params.get("d")) { var pts = filtered().map(function (x) { return [x.y, x.x]; }); if (pts.length) map.fitBounds(pts, { padding: [30, 30] }); }
+    mountRoulette();
   });
+
+  // Lounasruletti: arvo 3 ravintolaa nykyisistä suodattimista + kopioi valmis äänestys tiimille
+  function mountRoulette() {
+    if (document.getElementById("plRoulBtn")) return;
+    var lbl = LG === "en" ? "Lunch roulette" : "Arvo lounas";
+    var ctl = document.querySelector(".mapctl");
+    if (ctl) {
+      var b = document.createElement("button");
+      b.type = "button"; b.id = "plRoulBtn"; b.className = "mapbtn roulbtn";
+      b.textContent = lbl;
+      b.onclick = function () { openRoulette(); };
+      ctl.appendChild(b);
+    }
+    var cnt = $("count");
+    if (cnt && cnt.parentNode) {
+      var b2 = document.createElement("button");
+      b2.type = "button"; b2.className = "btn ghost roullistbtn";
+      b2.textContent = lbl;
+      b2.onclick = function () { openRoulette(); };
+      cnt.parentNode.insertBefore(b2, cnt.nextSibling);
+    }
+  }
+  function pickThree(pool) {
+    var copy = pool.slice(), out = [];
+    while (copy.length && out.length < 3) {
+      var idx = Math.floor(Math.random() * copy.length);
+      out.push(copy.splice(idx, 1)[0]);
+    }
+    return out;
+  }
+  function openRoulette() {
+    var pool = (state.lastList || state.data || []).filter(function (v) { return !!M(v); });
+    if (!pool.length) pool = state.data || [];
+    var picks = pickThree(pool);
+    var ov = document.getElementById("plRoulOv");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "plRoulOv"; ov.className = "roul-ov";
+      ov.onclick = function (e) { if (e.target === ov) ov.hidden = true; };
+      document.body.appendChild(ov);
+    }
+    ov.hidden = false;
+    var title = LG === "en" ? "Three lunch picks for today" : "Kolme lounasehdotusta tänään";
+    var rerollTxt = LG === "en" ? "Roll 3 new" : "Arvo uudet 3";
+    var copyTxt = LG === "en" ? "Copy for team chat" : "Kopioi tiimille";
+    var copiedTxt = LG === "en" ? "Copied to clipboard!" : "Kopioitu leikepöydälle!";
+    var closeTxt = S.close;
+    var itemsHtml = picks.map(function (v, idx) {
+      var dish = firstDish(v) || S.nomenu;
+      var pr = priceTxt(v);
+      var wk = walkTxt(v);
+      return '<li class="roul-item" data-id="' + esc(v.i) + '"><b>' + (idx + 1) + '. ' + esc(v.n) + '</b>' +
+        (pr ? ' <span class="roul-p">' + esc(pr) + '</span>' : '') +
+        (wk ? ' <span class="roul-w">· ' + esc(wk) + '</span>' : '') +
+        '<div class="roul-d">' + esc(dish) + '</div></li>';
+    }).join("");
+    ov.innerHTML = '<div class="roul-box" role="dialog" aria-modal="true">' +
+      '<div class="roul-hd"><h3>' + title + '</h3><button type="button" class="roul-x" aria-label="' + closeTxt + '">×</button></div>' +
+      '<ol class="roul-list">' + itemsHtml + '</ol>' +
+      '<div class="roul-act"><button type="button" class="btn" id="roulRoll">' + rerollTxt + '</button>' +
+      '<button type="button" class="btn ghost" id="roulCopy">' + copyTxt + '</button></div></div>';
+    ov.querySelector(".roul-x").onclick = function () { ov.hidden = true; };
+    ov.querySelector("#roulRoll").onclick = function () { openRoulette(); };
+    ov.querySelectorAll(".roul-item").forEach(function (li) {
+      li.onclick = function () {
+        var id = li.getAttribute("data-id");
+        ov.hidden = true;
+        if (typeof openOnMap === "function") openOnMap(id);
+      };
+    });
+    ov.querySelector("#roulCopy").onclick = function () {
+      var head = LG === "en" ? "Lunch options today:" : "Lounasehdotukset tänään:";
+      var nums = ["1.", "2.", "3."];
+      var txt = head + "\n" + picks.map(function (v, i) {
+        var d = firstDish(v) || "";
+        var p = priceTxt(v);
+        return nums[i] + " " + v.n + (p ? " (" + p + ")" : "") + (d ? " – " + d : "");
+      }).join("\n") + "\n" + location.origin + location.pathname;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () {
+          var b = ov.querySelector("#roulCopy"); if (b) b.textContent = copiedTxt;
+        }).catch(function () {});
+      }
+    };
+  }
 })();
