@@ -361,3 +361,7 @@ table.facts tr:last-child td{border-bottom:0}
 .gem-row{border:1px solid #16a34a;background:rgba(22,163,74,.08);border-radius:12px;padding:10px 12px;cursor:pointer;font-size:13.5px}
 .gem-tag{display:inline-block;background:#16a34a;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;margin-right:6px;vertical-align:1px}
 .gem-d{font-size:12.5px;opacity:.85;margin-top:3px}
+
+/* Batch 1 visual polish: soft fade masks on horizontal pill scrollers */
+.cats,.days,.chips,.pills{padding-right:24px;-webkit-mask-image:linear-gradient(to right,#000 90%,transparent);mask-image:linear-gradient(to right,#000 90%,transparent)}
+@media(min-width:900px){.days,.chips{flex-wrap:wrap;overflow:visible;padding-right:0;-webkit-mask-image:none;mask-image:none}}
